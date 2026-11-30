@@ -11,9 +11,9 @@ describe('getEvidenceSegments', () => {
       sourceCount: 5, miscCount: 4, acceptedOntologyCount: 3, drugLabelCount: 2, clinicalTrialCount: 6, publicationCount: 1200,
     }));
     expect(segments.map((segment) => segment.key)).toEqual(
-      ['publications', 'clinicalTrials', 'drugLabels', 'acceptedOntologies', 'misc', 'sources']
+      ['clinicalTrials', 'publications', 'drugLabels', 'acceptedOntologies', 'misc', 'sources']
     );
-    expect(segments[0]).toEqual({ key: 'publications', count: 1200, label: `${(1200).toLocaleString()} Publications` });
+    expect(segments[0]).toEqual({ key: 'clinicalTrials', count: 6, label: '6 Clinical Trials' });
   });
 
   it('omits evidence types with no items', () => {
@@ -25,7 +25,7 @@ describe('getEvidenceSegments', () => {
       publicationCount: 1, clinicalTrialCount: 1, drugLabelCount: 1, acceptedOntologyCount: 1, miscCount: 1, sourceCount: 1,
     })).map((segment) => segment.label);
     expect(labels).toEqual([
-      '1 Publication', '1 Clinical Trial', '1 Drug Label', '1 Accepted Ontology', '1 Miscellaneous', '1 Database',
+      '1 Clinical Trial', '1 Publication', '1 Drug Label', '1 Accepted Ontology', '1 Miscellaneous', '1 Database',
     ]);
   });
 
