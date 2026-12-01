@@ -63,7 +63,7 @@ GA4 `page_view`.
 
 | Event | Parameters | Fires when | Source |
 | --- | --- | --- | --- |
-| `query_submitted` | `query_type`, `query_template_id`, `query_template_label`, `subject_category`, `object_category`, `constraint_category`, `project_attached` | A single, pathfinder, or lookup query is accepted by the backend (pk returned with status `complete`) | `Query/hooks/customQueryHooks.ts` |
+| `query_submitted` | `query_type`, `query_template_id`, `query_template_label`, `subject_category`, `object_category`, `constraint_category`, `project_attached`, `logged_in` | A single, pathfinder, or lookup query is accepted by the backend (pk returned with status `complete`) | `Query/hooks/customQueryHooks.ts` |
 | `query_submission_failed` | `query_type`, `error_message` | Submission throws | `Query/hooks/customQueryHooks.ts` |
 | `example_query_selected` | `query_template_id`, `query_template_label` | An example query chip is clicked | `Query/components/ExampleQueryList/ExampleQueryList.tsx` |
 | `results_loaded` | `query_type`, `query_status`, `result_count`, `load_ms` | First settled result set for a query. Once per query ID | `ResultList/hooks/useResultsData.ts` |
@@ -135,7 +135,7 @@ String parameters become GA4 **custom dimensions**, numeric ones become
 **custom metrics**. GA4 allows 50 of each; this taxonomy uses 33 and 13.
 
 **Dimensions** — `query_type`, `query_template_id`, `query_template_label`,
-`subject_category`, `object_category`, `constraint_category`, `project_attached`,
+`subject_category`, `object_category`, `constraint_category`, `project_attached`, `logged_in`,
 `error_message`, `query_status`, `sort_field`, `sort_direction`, `result_curie`,
 `share_scope`, `evidence_source`, `link_type`,
 `link_domain`, `layout_name`, `node_category`, `node_curie`, `entity_type`,

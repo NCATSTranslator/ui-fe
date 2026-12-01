@@ -1,6 +1,6 @@
 {
   "exportFormatVersion": 2,
-  "exportTime": "2026-11-23T18:04:59.835Z",
+  "exportTime": "2026-11-30T18:37:34.186Z",
   "containerVersion": {
     "path": "accounts/0/containers/0/versions/0",
     "accountId": "0",
@@ -1700,6 +1700,21 @@
                     "type": "TEMPLATE",
                     "key": "parameterValue",
                     "value": "{{DLV - project_attached}}"
+                  }
+                ]
+              },
+              {
+                "type": "MAP",
+                "map": [
+                  {
+                    "type": "TEMPLATE",
+                    "key": "parameter",
+                    "value": "logged_in"
+                  },
+                  {
+                    "type": "TEMPLATE",
+                    "key": "parameterValue",
+                    "value": "{{DLV - logged_in}}"
                   }
                 ]
               }
@@ -3951,6 +3966,32 @@
         "accountId": "0",
         "containerId": "0",
         "variableId": "24",
+        "name": "DLV - logged_in",
+        "type": "v",
+        "parameter": [
+          {
+            "type": "INTEGER",
+            "key": "dataLayerVersion",
+            "value": "2"
+          },
+          {
+            "type": "BOOLEAN",
+            "key": "setDefaultValue",
+            "value": "false"
+          },
+          {
+            "type": "TEMPLATE",
+            "key": "name",
+            "value": "logged_in"
+          }
+        ],
+        "fingerprint": "0",
+        "formatValue": {}
+      },
+      {
+        "accountId": "0",
+        "containerId": "0",
+        "variableId": "25",
         "name": "DLV - move_method",
         "type": "v",
         "parameter": [
@@ -3976,7 +4017,7 @@
       {
         "accountId": "0",
         "containerId": "0",
-        "variableId": "25",
+        "variableId": "26",
         "name": "DLV - node_category",
         "type": "v",
         "parameter": [
@@ -4002,7 +4043,7 @@
       {
         "accountId": "0",
         "containerId": "0",
-        "variableId": "26",
+        "variableId": "27",
         "name": "DLV - node_count",
         "type": "v",
         "parameter": [
@@ -4028,7 +4069,7 @@
       {
         "accountId": "0",
         "containerId": "0",
-        "variableId": "27",
+        "variableId": "28",
         "name": "DLV - node_curie",
         "type": "v",
         "parameter": [
@@ -4054,7 +4095,7 @@
       {
         "accountId": "0",
         "containerId": "0",
-        "variableId": "28",
+        "variableId": "29",
         "name": "DLV - object_category",
         "type": "v",
         "parameter": [
@@ -4080,7 +4121,7 @@
       {
         "accountId": "0",
         "containerId": "0",
-        "variableId": "29",
+        "variableId": "30",
         "name": "DLV - page_location",
         "type": "v",
         "parameter": [
@@ -4106,7 +4147,7 @@
       {
         "accountId": "0",
         "containerId": "0",
-        "variableId": "30",
+        "variableId": "31",
         "name": "DLV - page_number",
         "type": "v",
         "parameter": [
@@ -4132,7 +4173,7 @@
       {
         "accountId": "0",
         "containerId": "0",
-        "variableId": "31",
+        "variableId": "32",
         "name": "DLV - page_path",
         "type": "v",
         "parameter": [
@@ -4158,7 +4199,7 @@
       {
         "accountId": "0",
         "containerId": "0",
-        "variableId": "32",
+        "variableId": "33",
         "name": "DLV - page_title",
         "type": "v",
         "parameter": [
@@ -4184,7 +4225,7 @@
       {
         "accountId": "0",
         "containerId": "0",
-        "variableId": "33",
+        "variableId": "34",
         "name": "DLV - pane_state",
         "type": "v",
         "parameter": [
@@ -4210,7 +4251,7 @@
       {
         "accountId": "0",
         "containerId": "0",
-        "variableId": "34",
+        "variableId": "35",
         "name": "DLV - path_count",
         "type": "v",
         "parameter": [
@@ -4236,7 +4277,7 @@
       {
         "accountId": "0",
         "containerId": "0",
-        "variableId": "35",
+        "variableId": "36",
         "name": "DLV - path_length",
         "type": "v",
         "parameter": [
@@ -4262,7 +4303,7 @@
       {
         "accountId": "0",
         "containerId": "0",
-        "variableId": "36",
+        "variableId": "37",
         "name": "DLV - path_rank",
         "type": "v",
         "parameter": [
@@ -4288,7 +4329,7 @@
       {
         "accountId": "0",
         "containerId": "0",
-        "variableId": "37",
+        "variableId": "38",
         "name": "DLV - project_attached",
         "type": "v",
         "parameter": [
@@ -4314,7 +4355,7 @@
       {
         "accountId": "0",
         "containerId": "0",
-        "variableId": "38",
+        "variableId": "39",
         "name": "DLV - query_status",
         "type": "v",
         "parameter": [
@@ -4340,7 +4381,7 @@
       {
         "accountId": "0",
         "containerId": "0",
-        "variableId": "39",
+        "variableId": "40",
         "name": "DLV - query_template_id",
         "type": "v",
         "parameter": [
@@ -4366,7 +4407,7 @@
       {
         "accountId": "0",
         "containerId": "0",
-        "variableId": "40",
+        "variableId": "41",
         "name": "DLV - query_template_label",
         "type": "v",
         "parameter": [
@@ -4392,7 +4433,7 @@
       {
         "accountId": "0",
         "containerId": "0",
-        "variableId": "41",
+        "variableId": "42",
         "name": "DLV - query_type",
         "type": "v",
         "parameter": [
@@ -4418,7 +4459,7 @@
       {
         "accountId": "0",
         "containerId": "0",
-        "variableId": "42",
+        "variableId": "43",
         "name": "DLV - result_count",
         "type": "v",
         "parameter": [
@@ -4444,7 +4485,7 @@
       {
         "accountId": "0",
         "containerId": "0",
-        "variableId": "43",
+        "variableId": "44",
         "name": "DLV - result_curie",
         "type": "v",
         "parameter": [
@@ -4470,7 +4511,7 @@
       {
         "accountId": "0",
         "containerId": "0",
-        "variableId": "44",
+        "variableId": "45",
         "name": "DLV - result_rank",
         "type": "v",
         "parameter": [
@@ -4496,7 +4537,7 @@
       {
         "accountId": "0",
         "containerId": "0",
-        "variableId": "45",
+        "variableId": "46",
         "name": "DLV - share_scope",
         "type": "v",
         "parameter": [
@@ -4522,7 +4563,7 @@
       {
         "accountId": "0",
         "containerId": "0",
-        "variableId": "46",
+        "variableId": "47",
         "name": "DLV - sort_direction",
         "type": "v",
         "parameter": [
@@ -4548,7 +4589,7 @@
       {
         "accountId": "0",
         "containerId": "0",
-        "variableId": "47",
+        "variableId": "48",
         "name": "DLV - sort_field",
         "type": "v",
         "parameter": [
@@ -4574,7 +4615,7 @@
       {
         "accountId": "0",
         "containerId": "0",
-        "variableId": "48",
+        "variableId": "49",
         "name": "DLV - step_direction",
         "type": "v",
         "parameter": [
@@ -4600,7 +4641,7 @@
       {
         "accountId": "0",
         "containerId": "0",
-        "variableId": "49",
+        "variableId": "50",
         "name": "DLV - subject_category",
         "type": "v",
         "parameter": [
