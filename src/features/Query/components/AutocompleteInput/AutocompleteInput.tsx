@@ -1,5 +1,4 @@
 import { FC, useRef, useState, useCallback, useEffect, KeyboardEvent, RefObject } from 'react';
-import { useLocation } from 'react-router-dom';
 import styles from './AutocompleteInput.module.scss';
 import TextInput from '@/features/Core/components/TextInput/TextInput';
 import Autocomplete from '@/features/Core/components/Autocomplete/Autocomplete';
@@ -11,7 +10,6 @@ import SwapIcon from '@/assets/icons/buttons/Swap.svg?react';
 import { joinClasses } from '@/features/Core/utils/classHelpers';
 import { getNodeIcon } from '@/features/Core/utils/entityLinks';
 import Button from '@/features/Core/components/Button/Button';
-import { getFormattedLoginURL } from '@/features/UserAuth/utils/userApi';
 import Tooltip from '@/features/Core/components/Tooltip/Tooltip';
 
 interface AutocompleteInputProps {
@@ -28,7 +26,6 @@ interface AutocompleteInputProps {
   setAutocompleteVisibility: (state: boolean) => void;
   className?: string;
   selectedClassName?: string;
-  disabled?: boolean;
   handleSelect: (cxt: AutocompleteContext) => void;
   handleSubmit: (cxt: AutocompleteContext) => void;
   inputRef: RefObject<HTMLInputElement | HTMLTextAreaElement | null>;
@@ -70,14 +67,12 @@ const AutocompleteInput: FC<AutocompleteInputProps> = ({
   setAutocompleteVisibility,
   className = '',
   selectedClassName = '',
-  disabled = false,
   handleSelect,
   handleSubmit,
   inputRef,
   handleSwapTerms,
   showDisclaimer = false,
 }) => {
-  const location = useLocation();
   const autocompleteItemsRef = useRef<HTMLDivElement>(null);
   const autocompleteContainerRef = useRef<HTMLDivElement>(null);
   const autocompleteItemsContainerRef = useRef<HTMLDivElement>(null);
@@ -172,7 +167,6 @@ const AutocompleteInput: FC<AutocompleteInputProps> = ({
 
   const inputContainerClassNames = joinClasses(
     styles.inputContainer,
-    disabled && styles.disabled,
     handleSwapTerms && styles.swapTerms,
     className
   );
@@ -212,9 +206,7 @@ const AutocompleteInput: FC<AutocompleteInputProps> = ({
           </button> :
           false
         }
-        disabled={disabled}
       />
-      {disabled && <a className={styles.clickablePlaceholder} href={getFormattedLoginURL(location)}>Log In to Enter a Search Term</a>}
       {
         autocompleteVisibility &&
         <Autocomplete

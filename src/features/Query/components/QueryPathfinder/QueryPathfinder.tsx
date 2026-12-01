@@ -16,14 +16,12 @@ import { noop } from '@/features/Core/utils/constants';
 import AutocompleteInput from '@/features/Query/components/AutocompleteInput/AutocompleteInput';
 import { ProjectRaw } from '@/features/Projects/types/projects';
 import { BIOLINK_CATEGORIES } from '@/features/Query/utils/biolinkCategories';
-import { User } from '@/features/UserAuth/types/user';
 
 type QueryPathfinderProps = {
   isResults?: boolean;
   selectedProject?: ProjectRaw | null;
   shouldNavigate?: boolean;
   submissionCallback?: () => void;
-  user?: User | null;
   initNodeIdParam?: string | null;
   initNodeLabelParam?: string | null;
   initNodeCategoryParam?: string | null;
@@ -34,7 +32,6 @@ const QueryPathfinder: FC<QueryPathfinderProps> = ({
   selectedProject = null,
   shouldNavigate = true,
   submissionCallback = noop,
-  user = null,
   initNodeIdParam = null,
   initNodeLabelParam = null,
   initNodeCategoryParam = null,
@@ -42,7 +39,6 @@ const QueryPathfinder: FC<QueryPathfinderProps> = ({
 
   const autocompleteOneId = 'ac1';
   const autocompleteTwoId = 'ac2';
-  const disabled = user === null;
   const nameResolverEndpoint = useNameResolverEndpoint();
   const submitRef = useRef<HTMLButtonElement>(null);
   const [isError, setIsError] = useState(false);
@@ -132,8 +128,7 @@ const QueryPathfinder: FC<QueryPathfinderProps> = ({
                 selectedClassName={styles.selected}
                 autocompleteVisibility={one.autocompleteVisibility}
                 setAutocompleteVisibility={one.setAutocompleteVisibility}
-                disabled={disabled}
-                placeholder={user === null ? "Log In to Enter Search Terms" : "Enter First Search Term"}
+                placeholder="Enter First Search Term"
                 handleSelect={handleAutocompleteSelect}
                 handleSubmit={handleInputSubmit}
                 inputRef={one.inputRef}
@@ -178,8 +173,7 @@ const QueryPathfinder: FC<QueryPathfinderProps> = ({
                 selectedClassName={styles.selected}
                 autocompleteVisibility={two.autocompleteVisibility}
                 setAutocompleteVisibility={two.setAutocompleteVisibility}
-                disabled={disabled}
-                placeholder={user === null ? "Log In to Enter Search Terms" : "Enter Second Search Term"}
+                placeholder="Enter Second Search Term"
                 handleSelect={handleAutocompleteSelect}
                 handleSubmit={handleInputSubmit}
                 inputRef={two.inputRef}
@@ -190,7 +184,6 @@ const QueryPathfinder: FC<QueryPathfinderProps> = ({
                 type='submit'
                 className={styles.submitButton}
                 iconOnly
-                disabled={disabled}
               >
                 {
                   isLoading

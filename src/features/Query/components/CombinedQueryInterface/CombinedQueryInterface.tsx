@@ -190,7 +190,6 @@ const CombinedQueryInterface: FC<CombinedQueryInterfaceProps> = ({
             <QueryLookup
               isResults={isResults}
               selectedProject={selectedProject}
-              user={user}
               shouldNavigate={shouldNavigate}
               submissionCallback={onSubmitCallback}
               initNodeIdParam={nodeId}
@@ -208,7 +207,6 @@ const CombinedQueryInterface: FC<CombinedQueryInterfaceProps> = ({
             <QueryPathfinder
               isResults={isResults}
               selectedProject={selectedProject}
-              user={user}
               shouldNavigate={shouldNavigate}
               submissionCallback={onSubmitCallback}
               initNodeIdParam={nodeId}
