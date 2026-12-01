@@ -1,5 +1,5 @@
 import { Path, ResultSet, ResultEdge, ResultNode } from '@/features/ResultList/types/results.d';
-import { getEdgeById, getEdgesByIds, getNodeById, getPathById, getRawEdgeById } from '@/features/ResultList/slices/resultsSlice';
+import { getEdgeById, getEdgesByIds, getNodeById, getPathByIdShallow, getRawEdgeById } from '@/features/ResultList/slices/resultsSlice';
 import { isNodeIndex } from '@/features/ResultList/utils/resultsInteractionFunctions';
 
 const DEFAULT_EDGE_METADATA = {
@@ -116,7 +116,7 @@ export const isOneHopPath = (path: Path | null | undefined): boolean => {
 };
 
 export const getPathSequenceKey = (resultSet: ResultSet, path: string | Path): string | null => {
-  const resolved = (typeof path === "string") ? getPathById(resultSet, path) : path;
+  const resolved = (typeof path === "string") ? getPathByIdShallow(resultSet, path) : path;
   if (!resolved) return null;
   return JSON.stringify(extractPathSequence(resolved.subgraph));
 };
