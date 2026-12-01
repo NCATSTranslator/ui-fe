@@ -3,8 +3,8 @@ export const SharingResults = () => {
     <>
       <p className="caption">Last updated on Feb 5, 2026</p>
       <p>
-        We've made it easy to share your Translator results with others without requiring them to{" "}
-        <a href="/account-and-settings">log in</a> and recreate your query themselves. You can either share a link to
+        We've made it easy to share your Translator results with others without requiring them to
+        recreate your query themselves. You can either share a link to
         an entire result set or generate a link for an individual result.
       </p>
       <p>When you share results, any bookmarks or notes you have added remain private.</p>

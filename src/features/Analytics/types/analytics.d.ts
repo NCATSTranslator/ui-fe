@@ -24,6 +24,7 @@ export type AnalyticsDimension =
   | 'object_category'
   | 'constraint_category'
   | 'project_attached'
+  | 'logged_in'
   | 'error_message'
   | 'query_status'
   | 'sort_field'
@@ -93,6 +94,7 @@ export interface AnalyticsEventMap {
     object_category?: string;
     constraint_category?: string;
     project_attached?: 'true' | 'false';
+    logged_in?: 'true' | 'false';
   };
   query_submission_failed: {
     query_type: QueryTypeName;

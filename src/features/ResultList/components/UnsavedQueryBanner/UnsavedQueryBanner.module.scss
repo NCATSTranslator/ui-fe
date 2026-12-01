@@ -1,0 +1,30 @@
+@use "@/assets/styles/variables" as *;
+
+.unsavedQueryBanner {
+  .link {
+    color: $purpleOne;
+    font-weight: 600;
+    font-size: $bodyTwoSize;
+  }
+  .dismiss {
+    display: flex;
+    flex-shrink: 0;
+    margin: 0;
+    padding: 0;
+    background-color: transparent;
+    border: none;
+    cursor: pointer;
+    svg {
+      width: 24px;
+      height: 24px;
+      margin: 0;
+      path {
+        stroke: $darkGray;
+        transition: stroke .25s ease;
+      }
+    }
+    &:hover svg path {
+      stroke: $purpleOne;
+    }
+  }
+}

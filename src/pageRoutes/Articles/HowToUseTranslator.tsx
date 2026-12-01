@@ -13,11 +13,11 @@ export const HowToUseTranslator = () => {
       <h2 className="h6">Submit a Query</h2>
 
       <p>
-        <a href="/account-and-settings">Logged in</a> users can explore biomedical relationships by{' '}
+        You can explore biomedical relationships by{' '}
         <a href="/submitting-queries">
           submitting two types of queries
         </a>
-        .
+        . <a href="/account-and-settings">Log in</a> to save the queries you submit to your Query History.
       </p>
 
       <p>
