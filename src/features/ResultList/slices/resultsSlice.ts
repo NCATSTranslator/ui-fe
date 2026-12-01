@@ -37,6 +37,20 @@ export const getPathById = (resultSet: ResultSet | null, id:string): Path | null
   path.id = id;
   return path;
 }
+/**
+ * Looks a path up without deep-cloning it, for hot loops that only read it (filtering,
+ * ranking, counting). The nested subgraph, tags and aras are shared with the result set,
+ * so callers must not mutate them; use getPathById for a copy that is safe to change.
+ */
+export const getPathByIdShallow = (resultSet: ResultSet | null, id: string): Path | null => {
+  const path = resultSet?.data.paths[id];
+  if(!path) {
+    if(resultSet !== null)
+      console.warn(`Unable to find path with id: ${id} within result set.`);
+    return null;
+  }
+  return { ...path, id };
+}
 export const getPathsByIds = (resultSet: ResultSet | undefined | null, pathIDs: string[]): Path[] => {
   if(!resultSet)
     return [];

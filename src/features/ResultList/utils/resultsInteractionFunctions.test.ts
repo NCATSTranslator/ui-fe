@@ -1,7 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { applyFilters, findStringMatch, genPathFilterState, getItemStringMatchLocations, logStringMatch, setStringMatchLogging } from '@/features/ResultList/utils/resultsInteractionFunctions';
+import { applyFilters, findStringMatch, genPathFilterState, getItemStringMatchLocations, injectDynamicFilters, logStringMatch, setStringMatchLogging } from '@/features/ResultList/utils/resultsInteractionFunctions';
 import { getExcludingFilter, makePathRank, updatePathRanks } from '@/features/Core/utils/sortingFunctions';
-import { getPathById } from '@/features/ResultList/slices/resultsSlice';
+import { getPathById, getPathByIdShallow } from '@/features/ResultList/slices/resultsSlice';
+import { SaveGroup } from '@/features/UserAuth/utils/userApi';
 import { FILTERING_CONSTANTS, normalizeSearchTerm } from '@/features/ResultFiltering/utils/filterFunctions';
 import { Filter } from '@/features/ResultFiltering/types/filters';
 import { EntityTags, Path, PathRank, Result, ResultEdge, ResultNode, ResultSet, ResultSetTags, TagDescription, TagObject } from '@/features/ResultList/types/results.d';
@@ -1207,5 +1208,92 @@ describe('applyFilters — compressed row ranking', () => {
     expect(updatedPathFilterState.rowAffects).toBe(true);
     expect(ids(getFormattedPaths(rs, rowFirst.paths, updatedPathFilterState, updatedPathRankState))).toEqual(['rowAffects', 'single']);
     expect(result.paths).toHaveLength(4);
+  });
+});
+
+const tag = (id: string): EntityTags => ({ [id]: makePathTag(id, id) });
+
+describe('getPathByIdShallow', () => {
+  it('returns the path with its id, sharing the nested data rather than cloning it', () => {
+    const stored = makePath('ignored', ['n1', 'e1', 'n2'], { tags: tag('p/pc/Gene') });
+    const rs = makeResultSet({ paths: { p1: stored } });
+
+    const path = getPathByIdShallow(rs, 'p1');
+
+    expect(path?.id).toBe('p1');
+    expect(path).not.toBe(stored);
+    expect(path?.subgraph).toBe(stored.subgraph);
+    expect(path?.tags).toBe(stored.tags);
+  });
+
+  it('returns null for an unknown path or a missing result set', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(getPathByIdShallow(makeResultSet({}), 'nope')).toBeNull();
+    expect(getPathByIdShallow(null, 'p1')).toBeNull();
+    warn.mockRestore();
+  });
+});
+
+describe('injectDynamicFilters', () => {
+  const BOOKMARK = FILTERING_CONSTANTS.DYNAMIC_TAG.BOOKMARK;
+  const NOTE = FILTERING_CONSTANTS.DYNAMIC_TAG.NOTE;
+  const NOTES_WITH_TEXT = JSON.stringify({ root: { children: [{ children: [{ text: 'a note' }] }] } });
+  const makeSaves = (saves: Record<string, { notes?: string }>): SaveGroup =>
+    ({ saves: new Map(Object.entries(saves)) } as unknown as SaveGroup);
+  const makeResults = () => ['r1', 'r2', 'r3'].map(id => makeResult({ id, tags: tag('r/cc/x') }));
+
+  it('returns its inputs untouched when there are no saves', () => {
+    const rs = makeResultSet({});
+    const results = makeResults();
+    expect(injectDynamicFilters(rs, results, results, null)).toEqual([rs, results, results]);
+    const [summary, formatted, original] = injectDynamicFilters(rs, results, results, makeSaves({}));
+    expect(summary).toBe(rs);
+    expect(formatted).toBe(results);
+    expect(original).toBe(results);
+  });
+
+  it('tags saved results and registers the tags, copying only what changes', () => {
+    const rs = makeResultSet({ tags: { 'r/cc/x': makeTagDescription('x') } });
+    const results = makeResults();
+    const saves = makeSaves({ r1: { notes: '' }, r3: { notes: NOTES_WITH_TEXT } });
+
+    const [summary, formatted, original] = injectDynamicFilters(rs, results, results, saves);
+
+    expect(Object.keys(formatted[0].tags)).toEqual(['r/cc/x', BOOKMARK.id]);
+    expect(Object.keys(formatted[2].tags)).toEqual(['r/cc/x', BOOKMARK.id, NOTE.id]);
+    expect(formatted[2].tags[NOTE.id]).toBe(NOTE);
+    expect(summary.data.tags[BOOKMARK.id]).toBe(BOOKMARK.description);
+    expect(summary.data.tags[NOTE.id]).toBe(NOTE.description);
+    // The unsaved result is shared, and one array serves both lists.
+    expect(formatted[1]).toBe(results[1]);
+    expect(original).toBe(formatted);
+    // Inputs are left as they were.
+    expect(Object.keys(results[0].tags)).toEqual(['r/cc/x']);
+    expect(rs.data.tags[BOOKMARK.id]).toBeUndefined();
+  });
+
+  it('tags separate formatted and original lists independently', () => {
+    const rs = makeResultSet({});
+    const formattedIn = makeResults();
+    const originalIn = makeResults();
+
+    const [, formatted, original] = injectDynamicFilters(rs, formattedIn, originalIn, makeSaves({ r2: { notes: '' } }));
+
+    expect(formatted).not.toBe(original);
+    expect(formatted[1].tags[BOOKMARK.id]).toBe(BOOKMARK);
+    expect(original[1].tags[BOOKMARK.id]).toBe(BOOKMARK);
+    expect(original[1]).not.toBe(formatted[1]);
+  });
+
+  it('does no copying once everything is already tagged', () => {
+    const saves = makeSaves({ r1: { notes: NOTES_WITH_TEXT } });
+    const results = makeResults();
+    const [summary, tagged] = injectDynamicFilters(makeResultSet({}), results, results, saves);
+
+    const [summaryAgain, formattedAgain, originalAgain] = injectDynamicFilters(summary, tagged, tagged, saves);
+
+    expect(summaryAgain).toBe(summary);
+    expect(formattedAgain).toBe(tagged);
+    expect(originalAgain).toBe(tagged);
   });
 });

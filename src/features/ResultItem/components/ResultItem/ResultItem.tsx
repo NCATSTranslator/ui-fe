@@ -18,8 +18,6 @@ import ResultItemInteractables from '@/features/ResultItem/components/ResultItem
 import ResultItemTag from '@/features/ResultItem/components/ResultItemTag/ResultItemTag';
 import { joinClasses } from '@/features/Core/utils/classHelpers';
 import PathView from '@/features/ResultItem/components/PathView/PathView';
-import { useDecodedParams } from '@/features/Core/hooks/useDecodedParams';
-import { getDataFromQueryVar } from '@/features/Core/utils/urlHelpers';
 import { useResultCanvasDrag } from '@/features/ResultItem/hooks/useResultCanvasDrag';
 import dragStyles from '@/features/DragAndDrop/styles/resultEntityDraggable.module.scss';
 import ResultEvidenceSummary from '@/features/ResultItem/components/ResultEvidenceSummary/ResultEvidenceSummary';
@@ -48,6 +46,7 @@ const ResultItem: FC<ResultItemProps> = ({
     activeFilters,
     availableFilters,
     handleFilter,
+    isLookup,
     isPathfinder,
     pathFilterState,
     pathRankState,
@@ -60,8 +59,6 @@ const ResultItem: FC<ResultItemProps> = ({
   const roleCount: number = (!!result) ? Object.keys(result.tags).filter(tag => tag.includes("role")).length : 0;
   const { evidenceCounts, pathCount, maxEvidenceTotal } = useResultCounts(resultSet, result);
   const user = useSelector(currentUser);
-  const decodedParams = useDecodedParams();
-  const isLookup = getDataFromQueryVar("t", decodedParams) === 'l';
 
   const {
     isBookmarked,

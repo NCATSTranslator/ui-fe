@@ -1,4 +1,4 @@
-import { getEdgeById, getNodeById, getPathById } from "@/features/ResultList/slices/resultsSlice";
+import { getEdgeById, getNodeById, getPathByIdShallow } from "@/features/ResultList/slices/resultsSlice";
 import { Path, PathRank, Result, ResultEdge, ResultNode, ResultSet, PathFilterState, PathRankState, EdgeFilterState } from "@/features/ResultList/types/results.d";
 import { isPath, isResultEdge } from "@/features/ResultList/types/checkers";
 import { Filter, Filters } from "@/features/ResultFiltering/types/filters";
@@ -124,20 +124,17 @@ const matchesShallowProperties = (resultSet: ResultSet, result: Result, normaliz
 };
 
 /**
- * Re-ranks a result's paths against the path filters.
+ * Re-ranks a result's paths against the path filters. Each rank already holds its
+ * resolved path, so the paths are not looked up again.
  */
 const updateResultPathRanks = (
   resultSet: ResultSet,
-  result: Result,
   pathRanks: Map<string, PathRank> | undefined,
   pathFilters: Filter[]
 ): void => {
-  for (const p of result.paths) {
-    const path = typeof p === "string" ? getPathById(resultSet, p) : p;
-    const rank = path?.id && pathRanks?.get(path.id);
-    if (path && rank) {
-      updatePathRanks(resultSet, path, rank, pathFilters);
-    }
+  if (!pathRanks) return;
+  for (const rank of pathRanks.values()) {
+    updatePathRanks(resultSet, rank.path, rank, pathFilters);
   }
 };
 
@@ -172,7 +169,7 @@ export const findStringMatch = (
   for (let i = 0; i < result.paths.length; i++) {
     const path = isPath(result.paths[i])
       ? result.paths[i]
-      : getPathById(resultSet, result.paths[i] as string);
+      : getPathByIdShallow(resultSet, result.paths[i] as string);
 
     if (!!path && typeof path !== 'string') {
       const pathRank = (path.id) ? pathRanks.get(path.id) : null;
@@ -243,9 +240,9 @@ export interface ApplyFiltersOutcome {
   shouldResetPage: boolean;
 }
 
-/** Resolves a path reference (ID or object) against the result set. */
+/** Resolves a path reference (ID or object) against the result set. The path is read-only: it is not cloned. */
 const _resolvePath = (resultSet: ResultSet, p: string | Path): Path | null =>
-  typeof p === "string" ? getPathById(resultSet, p) : p;
+  typeof p === "string" ? getPathByIdShallow(resultSet, p) : p;
 
 /**
  * Applies all active filters (entity, result, facet, path) to the provided result set.
@@ -413,7 +410,7 @@ const _facetResults = (
     );
     if (!include) continue;
 
-    updateResultPathRanks(resultSet, result, resultPathRanks.get(result.id), pathFilters);
+    updateResultPathRanks(resultSet, resultPathRanks.get(result.id), pathFilters);
     results.push(result);
   }
   return results;
@@ -488,29 +485,58 @@ export const injectDynamicFilters = (
   originalResults: Result[],
   bookmarkSet: SaveGroup | null): [ResultSet, Result[], Result[]] => {
   if (bookmarkSet === null || bookmarkSet.saves.size === 0) return [summary, formattedResults, originalResults];
-  const tagsAdded = [];
-  for (let i = 0; i < formattedResults.length; i++) {
-    const save = bookmarkSet.saves.get(formattedResults[i].id);
-    if (save) {
-      tagsAdded.push({index: i, tag: FILTERING_CONSTANTS.DYNAMIC_TAG.BOOKMARK});
-      if (!isNotesEmpty(save.notes)) {
-        tagsAdded.push({index: i, tag: FILTERING_CONSTANTS.DYNAMIC_TAG.NOTE});
-      }
-    }
-  }
-  if (tagsAdded.length === 0) return [summary, formattedResults, originalResults];
-  const modifiedSummary = cloneDeep(summary);
-  const modifiedFormattedResults = cloneDeep(formattedResults);
-  const modifiedOriginalResults = cloneDeep(originalResults);
-  for (const tagEntry of tagsAdded) {
-    const tag = tagEntry.tag;
-    const ridx = tagEntry.index;
-    modifiedSummary.data.tags[tag.id] = tag.description;
-    modifiedFormattedResults[ridx].tags[tag.id] = tag;
-    modifiedOriginalResults[ridx].tags[tag.id] = tag;
-  }
-  return [modifiedSummary, modifiedFormattedResults, modifiedOriginalResults];
+
+  const usedTags = new Set<DynamicTag>();
+  const taggedFormatted = _tagSavedResults(formattedResults, bookmarkSet, usedTags);
+  // Outside a rebuild both lists are the same array, which only needs tagging once.
+  const taggedOriginal = originalResults === formattedResults
+    ? taggedFormatted
+    : _tagSavedResults(originalResults, bookmarkSet, usedTags);
+
+  return [_registerDynamicTags(summary, usedTags), taggedFormatted, taggedOriginal];
 }
+
+type DynamicTag = typeof FILTERING_CONSTANTS.DYNAMIC_TAG[keyof typeof FILTERING_CONSTANTS.DYNAMIC_TAG];
+
+/** The bookmark/note tags a result should carry for its save, if it has one. */
+const _getDynamicTagsForResult = (result: Result, bookmarkSet: SaveGroup): DynamicTag[] => {
+  const save = bookmarkSet.saves.get(result.id);
+  if (!save) return [];
+  return isNotesEmpty(save.notes)
+    ? [FILTERING_CONSTANTS.DYNAMIC_TAG.BOOKMARK]
+    : [FILTERING_CONSTANTS.DYNAMIC_TAG.BOOKMARK, FILTERING_CONSTANTS.DYNAMIC_TAG.NOTE];
+};
+
+/**
+ * Adds the bookmark/note tags to the saved results, copying only the results that gain a tag.
+ * Returns the given array untouched when every saved result is already tagged, which is the
+ * common case: this runs on every filter change, but saves change rarely.
+ */
+const _tagSavedResults = (results: Result[], bookmarkSet: SaveGroup, usedTags: Set<DynamicTag>): Result[] => {
+  let tagged: Result[] | null = null;
+  for (let i = 0; i < results.length; i++) {
+    const result = results[i];
+    const dynamicTags = _getDynamicTagsForResult(result, bookmarkSet);
+    if (dynamicTags.length === 0) continue;
+    for (const tag of dynamicTags) usedTags.add(tag);
+    const missing = dynamicTags.filter(tag => result.tags[tag.id] === undefined);
+    if (missing.length === 0) continue;
+    const tags = { ...result.tags };
+    for (const tag of missing) tags[tag.id] = tag;
+    tagged ??= [...results];
+    tagged[i] = { ...result, tags };
+  }
+  return tagged ?? results;
+};
+
+/** Adds the given dynamic tags to the summary's master tag list, copying the summary only if one is missing. */
+const _registerDynamicTags = (summary: ResultSet, usedTags: Set<DynamicTag>): ResultSet => {
+  const missing = [...usedTags].filter(tag => summary.data.tags[tag.id] === undefined);
+  if (missing.length === 0) return summary;
+  const tags = { ...summary.data.tags };
+  for (const tag of missing) tags[tag.id] = tag.description;
+  return { ...summary, data: { ...summary.data, tags } };
+};
 
 /**
  * Generates the initial path filter state object using all paths from the result set.
@@ -628,10 +654,11 @@ function _updatePathFilterState(pathFilterState: {[key: string]: boolean},
 }
 
 /** Groups a result's paths by node sequence; paths sharing a sequence form a compression group. */
-const _groupPathsBySequence = (resultSet: ResultSet, result: Result): Path[][] => {
+const _groupPathsBySequence = (resultSet: ResultSet, result: Result, pathRanks?: Map<string, PathRank>): Path[][] => {
   const groups = new Map<string, Path[]>();
   for (const p of result.paths) {
-    const path = _resolvePath(resultSet, p);
+    // A ranked path was resolved when its rank was made; reuse it rather than looking it up again.
+    const path = (typeof p === "string" && pathRanks?.get(p)?.path) || _resolvePath(resultSet, p);
     if (!path?.id) continue;
     const key = getPathSequenceKey(resultSet, path);
     if (!key) continue;
@@ -679,7 +706,7 @@ function _genPathRankState(
   for (const result of results) {
     const pathRanks = resultPathRanks.get(result.id);
     if (!pathRanks) continue;
-    for (const members of _groupPathsBySequence(resultSet, result)) {
+    for (const members of _groupPathsBySequence(resultSet, result, pathRanks)) {
       const rank = _rankRow(members, pathRanks, pathFilterState);
       for (const path of members) {
         if (path.id) pathRankState[path.id] = rank;
