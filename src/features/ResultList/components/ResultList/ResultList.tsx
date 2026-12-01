@@ -3,6 +3,7 @@ import styles from './ResultList.module.scss';
 import ResultListRows from "@/features/ResultList/components/ResultListRows/ResultListRows";
 import ResultListLoadingArea from "@/features/ResultList/components/ResultListLoadingArea/ResultListLoadingArea";
 import ResultListHeader from "@/features/ResultList/components/ResultListHeader/ResultListHeader";
+import UnsavedQueryBanner from "@/features/ResultList/components/UnsavedQueryBanner/UnsavedQueryBanner";
 import ResultListSubheading from "@/features/ResultList/components/ResultListSubheading/ResultListSubheading";
 import { useSelector, useDispatch } from 'react-redux';
 import { getResultSetById, getNodeById } from "@/features/ResultList/slices/resultsSlice";
@@ -436,6 +437,7 @@ const ResultList: FC<ResultListProps> = ({ children, hidden = false }) => {
       />
       <div className={hidden ? styles.hidden : ''}>
         <div className={styles.resultList}>
+          {!isLoading && <UnsavedQueryBanner className={styles.unsavedQueryBanner} />}
           <ResultListSubheading isLoading={isLoading} />
           <div className={`${styles.resultsContainer} container`}>
             {
