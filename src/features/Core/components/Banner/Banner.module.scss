@@ -1,0 +1,17 @@
+@use "@/assets/styles/variables" as *;
+
+.banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: $s;
+  padding: $xs $s;
+  background-color: $lightGray;
+  border: 1px solid $midGray;
+  border-radius: $defaultBorderRadius;
+  .message {
+    color: $darkGray;
+    font-size: $bodyTwoSize;
+    font-weight: 400;
+  }
+}
