@@ -6,7 +6,6 @@ import { QuerySelect } from '@/features/Query/components/QuerySelect/QuerySelect
 import ExampleQueryList from '@/features/Query/components/ExampleQueryList/ExampleQueryList';
 import { queryTypes } from '@/features/Query/utils/queryTypes';
 import { QueryTypeIcon } from '@/features/Query/components/QueryTypeIcon/QueryTypeIcon';
-import { User } from '@/features/UserAuth/types/user';
 import { useNavigate } from 'react-router-dom';
 import { joinClasses } from '@/features/Core/utils/classHelpers';
 
@@ -18,7 +17,6 @@ interface QueryInputViewProps {
   isLoading: boolean;
   isError: boolean;
   errorText: string;
-  user: User | null;
   exampleQueries: ExampleQueries;
   onQueryTypeChange: (value: string, resetInputText?: boolean) => void;
   onQueryItemChange: (value: string) => void;
@@ -38,7 +36,6 @@ const QueryInputView: FC<QueryInputViewProps> = ({
   isLoading,
   isError,
   errorText,
-  user,
   exampleQueries,
   onQueryTypeChange,
   onQueryItemChange,
@@ -101,10 +98,6 @@ const QueryInputView: FC<QueryInputViewProps> = ({
           autocompleteItems={autocompleteItems}
           autocompleteLoading={loadingAutocomplete}
           handleItemClick={onItemSelection}
-          disabled={user === null}
-          placeholderText={
-            user === null ? "Log In to Enter Search Terms" : undefined
-          }
           isLoading={isLoading}
           autocompleteVisibility={autocompleteVisibility}
           setAutocompleteVisibility={setAutocompleteVisibility}

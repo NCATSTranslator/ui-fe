@@ -9,7 +9,7 @@ import { useScrollToHash } from '@/features/Core/hooks/useScrollToHash';
 import { Outlet, NavLink, useLocation } from 'react-router-dom';
 import { MAIN_CONTENT_ELEMENT_ID, MAIN_SCROLL_ELEMENT_ID } from '@/features/Navigation/utils/navigationUtils';
 import { commonQueryClientOptions } from '@/features/Core/utils/queryClientConfig';
-import { useFetchConfigAndPrefs, useGetSessionStatus } from '@/features/UserAuth/utils/userApi';
+import { isSessionStatusValid, useFetchConfigAndPrefs, useGetSessionStatus } from '@/features/UserAuth/utils/userApi';
 import { AppToastContainer } from '@/features/Core/components/AppToastContainer/AppToastContainer';
 import Footer from '@/features/Page/components/Footer/Footer';
 import SmallScreenOverlay from '@/features/Core/components/SmallScreenOverlay/SmallScreenOverlay';
@@ -78,7 +78,7 @@ const App = ({children}: {children?: ReactNode}) => {
   const { pathnameClass, additionalClasses } = getPathnameClasses(location.pathname);
 
   const [sessionStatus] = useGetSessionStatus();
-  useFetchConfigAndPrefs(sessionStatus ? !!sessionStatus.user : undefined, setGaID, setGtmID);
+  useFetchConfigAndPrefs(sessionStatus ? isSessionStatusValid(sessionStatus) : undefined, setGaID, setGtmID);
   useScrollToHash();
 
   // Drag and drop state

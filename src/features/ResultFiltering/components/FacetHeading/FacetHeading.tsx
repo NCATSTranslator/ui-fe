@@ -60,6 +60,7 @@ const FacetHeading: FC<FacetHeadingProps> = ({
       case 'role':
         return roleTooltipMarkup;
       case 'pc':
+      case 'rc':
         return pcTooltipMarkup;
       case 'cc':
         return ccTooltipMarkup;

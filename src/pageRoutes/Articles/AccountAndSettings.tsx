@@ -7,9 +7,9 @@ export const AccountAndSettings = () => {
       </p>
       <ul>
         <li>
-          Entering{" "}
-          <a href="/submitting-queries">
-            custom query search terms
+          Saving the queries you submit to your{" "}
+          <a href="/query-history-article">
+            Query History
           </a>
         </li>
         <li>

@@ -8,6 +8,10 @@
   margin-bottom: $s;
   padding: 0 0 $s;
   position: relative;
+  // Centred at the page's max width, keeping a gutter of $l on narrower viewports.
+  .unsavedQueryBanner {
+    margin: $s max(#{$l}, calc((100% - #{$maxWidth}) / 2)) 0;
+  }
   .resultsContainer {
     display: grid;
     column-gap: $l;

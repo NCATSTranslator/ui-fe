@@ -19,9 +19,7 @@ type QueryBarProps = {
   autocompleteVisibility: boolean;
   setAutocompleteVisibility: (state: boolean) => void;
   onClearQueryItem: () => void;
-  disabled?: boolean;
   isLoading?: boolean;
-  placeholderText?: string;
 }
 
 const QueryBar: FC<QueryBarProps> = ({
@@ -33,12 +31,10 @@ const QueryBar: FC<QueryBarProps> = ({
   autocompleteItems,
   autocompleteLoading,
   handleItemClick,
-  disabled = false,
   isLoading = false,
   autocompleteVisibility,
   setAutocompleteVisibility,
   onClearQueryItem,
-  placeholderText
 }) => {
   const autocompleteId = 'ac';
   const autocompleteInputRef = useRef<HTMLInputElement>(null);
@@ -74,19 +70,14 @@ const QueryBar: FC<QueryBarProps> = ({
     }
   }
 
-  let placeholder = '';
-  if (!!placeholderText) {
-    placeholder = placeholderText;
-  } else if (queryType) {
-    placeholder = queryType.placeholder;
-  }
+  const placeholder = queryType?.placeholder ?? '';
 
   return (
     <form
       onSubmit={handleSubmit}
       className={styles.form}
     >
-      <div className={`${disabled && styles.disabled} ${styles.inputContainer}`}>
+      <div className={styles.inputContainer}>
         <AutocompleteInput
           id={autocompleteId}
           placeholder={placeholder}
@@ -100,7 +91,6 @@ const QueryBar: FC<QueryBarProps> = ({
           autocompleteVisibility={autocompleteVisibility}
           setAutocompleteVisibility={setAutocompleteVisibility}
           onClear={onClearQueryItem}
-          disabled={disabled}
           handleSelect={handleAutocompleteSelect}
           handleSubmit={handleInputSubmit}
           inputRef={autocompleteInputRef}
@@ -110,7 +100,7 @@ const QueryBar: FC<QueryBarProps> = ({
           type='submit'
           className={styles.submitButton}
           iconOnly
-          disabled={isLoading || disabled}
+          disabled={isLoading}
         >
           {
             isLoading
