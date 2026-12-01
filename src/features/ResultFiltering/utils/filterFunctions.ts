@@ -148,11 +148,11 @@ export const isPathEvidenceTag = (tagID: string): boolean => {
 }
 
 export const getValidFamilies = (): FilterFamily[] => {
-  return ['cc', 'di', 'pc', 'pred', 'pt', 'role', 'ara', 'otc', 'tdl', 'sv', 'ev'];
+  return ['cc', 'di', 'pc', 'rc', 'pred', 'pt', 'role', 'ara', 'otc', 'tdl', 'sv', 'ev'];
 }
 
 export const getResultFamilies = (): FilterFamily[] => {
-  return ['cc', 'di', 'role', 'otc', 'tdl', 'sv'];
+  return ['rc', 'cc', 'di', 'role', 'otc', 'tdl', 'sv'];
 }
 
 export const getPathFamilies = (): FilterFamily[] => {
@@ -278,6 +278,7 @@ export const getFilterLabel = (filter: Filter | FilterFamily): string => {
   switch(typeof filter === 'string' ? filter as FilterFamily : getFilterFamily(filter)) {
     case "cc":   return "Development Stage";
     case "pc":   return "Objects within Paths";
+    case "rc":   return "Object Type";
     case "pred": return "Relationships";
     case "di":   return "Clinical Trial Indications";
     case "ara":  return "Reasoning Agent";

@@ -13,6 +13,7 @@ export const isSearchableFacetFamily = (family: FilterFamily): boolean =>
 const tagCaptions: Record<string, string> = {
   cc: "Filter on different categories of chemicals.",
   pc: "Include or exclude paths from results that contain a particular type of object",
+  rc: "Include or exclude results based on their object type classification",
   pred: "Include or exclude paths from results based on the types of relationships within them",
   role: "Include or exclude results according to their biological or chemical role or application",
   ara: "Include or exclude paths from results based on which reasoning agents provided them",

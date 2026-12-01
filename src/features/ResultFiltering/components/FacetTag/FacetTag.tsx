@@ -36,7 +36,7 @@ const generateTagName = (isEntitySearch: boolean, filter: Filter, family: string
   let tagName = "";
   if(isEntitySearch)
     tagName = (!!filter?.value) ? `"${filter.value}"` : filter.name;
-  else if (family === 'pc')
+  else if (family === 'pc' || family === 'rc')
     tagName = formatBiolinkEntity(filter.name);
   else if (family === 'pred')
     tagName = formatPredicateFilterName(filter.name);
