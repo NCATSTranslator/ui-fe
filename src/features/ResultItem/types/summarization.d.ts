@@ -5,7 +5,7 @@ export type SummaryEdge = {
   subject: string;
   predicate: string;
   object: string;
-  publications: { [key: string]: { id: string; support: PublicationSupport; infores: string }[] };
+  publications: { [key: string]: { id: string; support: PublicationSupport | null; infores: string }[] };
   trials: string[];
 };
 
