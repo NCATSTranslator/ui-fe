@@ -4,25 +4,24 @@ import SummaryFilledIcon from '@/assets/icons/buttons/SparklesFilled.svg?react';
 import Tooltip from '@/features/Core/components/Tooltip/Tooltip';
 import Button from "@/features/Core/components/Button/Button";
 import LoginPrompt from "@/features/ResultItem/components/ResultItemInteractables/LoginPrompt";
+import { sanitizeNameString } from "@/features/ResultItem/hooks/useResultItemInteractables";
 import styles from './ResultItemInteractables.module.scss';
 
 interface SummaryButtonProps {
-  hasSummary: boolean;
   /** Summarization needs a signed-in user; without one the button explains why instead of acting. */
   hasUser: boolean;
   hasCachedSummary: boolean;
   onGenerateSummary: () => void;
-  nameStringNoApostrophes: string;
+  nameString: string;
 }
 
 const SummaryButton: FC<SummaryButtonProps> = ({
-  hasSummary,
   hasUser,
   hasCachedSummary,
   onGenerateSummary,
-  nameStringNoApostrophes
+  nameString
 }) => {
-  if (!hasSummary) return null;
+  const nameStringNoApostrophes = sanitizeNameString(nameString);
 
   return (
     // aria-disabled rather than disabled, so the tooltip can still explain why.

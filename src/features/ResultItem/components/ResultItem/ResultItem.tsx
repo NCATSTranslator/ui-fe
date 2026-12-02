@@ -15,6 +15,7 @@ import { trackEvent } from '@/features/Analytics/utils/dataLayer';
 import { useResultListContext } from '@/features/ResultList/context/ResultListContext';
 import ResultItemName from '@/features/ResultItem/components/ResultItemName/ResultItemName';
 import ResultItemInteractables from '@/features/ResultItem/components/ResultItemInteractables/ResultItemInteractables';
+import ResultItemSummaryControl from '@/features/ResultItem/components/ResultItemInteractables/ResultItemSummaryControl';
 import ResultItemTag from '@/features/ResultItem/components/ResultItemTag/ResultItemTag';
 import { joinClasses } from '@/features/Core/utils/classHelpers';
 import PathView from '@/features/ResultItem/components/PathView/PathView';
@@ -158,12 +159,8 @@ const ResultItem: FC<ResultItemProps> = ({
               isEven={isEven}
               isPathfinder={isPathfinder}
               nameString={nameString}
-              result={result}
-              hasSummary={hasSummary}
-              pk={pk}
-              diseaseId={objectNode?.id || ""}
-              diseaseName={objectNode?.names[0] || ""}
-              diseaseDescription={objectNode?.descriptions[0] || ""}
+              summaryButton={hasSummary &&
+                <ResultItemSummaryControl hasUser={!!user} nameString={nameString} result={result} resultSet={resultSet} />}
             />
           </div>
           <div className={descriptionPanelClass}>
