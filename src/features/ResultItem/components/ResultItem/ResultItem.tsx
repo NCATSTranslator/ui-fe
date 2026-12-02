@@ -19,6 +19,7 @@ import ResultItemTag from '@/features/ResultItem/components/ResultItemTag/Result
 import { joinClasses } from '@/features/Core/utils/classHelpers';
 import PathView from '@/features/ResultItem/components/PathView/PathView';
 import { useResultCanvasDrag } from '@/features/ResultItem/hooks/useResultCanvasDrag';
+import { useResultSummaryEnabled } from '@/features/ResultItem/hooks/resultSummaryHooks';
 import dragStyles from '@/features/DragAndDrop/styles/resultEntityDraggable.module.scss';
 import ResultEvidenceSummary from '@/features/ResultItem/components/ResultEvidenceSummary/ResultEvidenceSummary';
 import { isOneHopPath, isStringArray } from '@/features/Core/utils/resultHelpers';
@@ -59,6 +60,7 @@ const ResultItem: FC<ResultItemProps> = ({
   const roleCount: number = (!!result) ? Object.keys(result.tags).filter(tag => tag.includes("role")).length : 0;
   const { evidenceCounts, pathCount, maxEvidenceTotal } = useResultCounts(resultSet, result);
   const user = useSelector(currentUser);
+  const hasSummary = useResultSummaryEnabled();
 
   const {
     isBookmarked,
@@ -156,6 +158,12 @@ const ResultItem: FC<ResultItemProps> = ({
               isEven={isEven}
               isPathfinder={isPathfinder}
               nameString={nameString}
+              result={result}
+              hasSummary={hasSummary}
+              pk={pk}
+              diseaseId={objectNode?.id || ""}
+              diseaseName={objectNode?.names[0] || ""}
+              diseaseDescription={objectNode?.descriptions[0] || ""}
             />
           </div>
           <div className={descriptionPanelClass}>

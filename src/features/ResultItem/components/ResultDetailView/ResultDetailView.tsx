@@ -19,6 +19,7 @@ import ResultItemInteractables from '@/features/ResultItem/components/ResultItem
 import BookmarkConfirmationModal from '@/features/ResultItem/components/BookmarkConfirmationModal/BookmarkConfirmationModal';
 import { currentUser } from '@/features/UserAuth/slices/userSlice';
 import { getNodeDescription, getResultRoleTagsString, NO_PATH_FILTER_STATE } from '@/features/ResultItem/utils/utilities';
+import { useResultSummaryEnabled } from '@/features/ResultItem/hooks/resultSummaryHooks';
 import ViewTopBar from '@/features/Navigation/components/ViewTopBar/ViewTopBar';
 import FilteredOutWrapper from '@/features/Core/components/FilteredOutWrapper/FilteredOutWrapper';
 import { joinClasses } from '@/features/Core/utils/classHelpers';
@@ -57,6 +58,7 @@ const ResultDetailView: FC = () => {
   const [graphActive, setGraphActive] = useState(false);
 
   const user = useSelector(currentUser);
+  const hasSummary = useResultSummaryEnabled();
   const { evidenceCounts, pathCount, maxEvidenceTotal } = useResultCounts(resultSet, result);
   const typeString = subjectNode?.types[0] ? formatBiolinkEntity(subjectNode.types[0]) : '';
   const nameString = result?.drug_name && subjectNode ? formatBiolinkNode(result.drug_name, typeString, getNodeSpecies(subjectNode)) : '';
@@ -104,7 +106,7 @@ const ResultDetailView: FC = () => {
   // The result set can be cached in Redux while the list refetches, so this reads
   // the list's own loading state to stay in sync with `visibleResultIds` below.
   if (resultsLoading) {
-    return <ResultDetailViewSkeleton showInteractables={!!user && !isPathfinder} />;
+    return <ResultDetailViewSkeleton showInteractables={!isPathfinder} showSummary={hasSummary} />;
   }
 
   // Not found
@@ -177,17 +179,23 @@ const ResultDetailView: FC = () => {
           graph={graph}
           graphActive={graphActive}
           leadingControls={
-            !!user && !isPathfinder &&
+            (hasSummary || !isPathfinder) &&
             <ResultItemInteractables
               bare
               handleBookmarkClick={handleBookmarkClick}
               handleNotesClick={handleNotesClick}
               hasNotes={itemHasNotes}
-              hasUser
+              hasUser={!!user}
               isBookmarked={isBookmarked}
               isEven={false}
               isPathfinder={isPathfinder}
               nameString={nameString}
+              result={result}
+              hasSummary={hasSummary}
+              pk={pk}
+              diseaseId={objectNode?.id || ""}
+              diseaseName={objectNode?.names[0] || ""}
+              diseaseDescription={objectNode?.descriptions[0] || ""}
             />
           }
           pathCount={pathCount}
