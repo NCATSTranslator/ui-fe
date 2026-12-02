@@ -155,3 +155,14 @@ export function resultToSummarySpec(
     disease_description: diseaseDescription,
   };
 }
+
+/**
+ * Plain-text form of a summary's HTML, for copying to the clipboard.
+ * @param {string} html The formatted summary
+ * @returns {string} The summary text, with line breaks kept
+ */
+export const summaryHtmlToText = (html: string): string => {
+  const withBreaks = html.replace(/<br\s*\/?>/gi, '\n');
+  const text = new DOMParser().parseFromString(withBreaks, 'text/html').body.textContent ?? '';
+  return text.replace(/\n{3,}/g, '\n\n').trim();
+};
