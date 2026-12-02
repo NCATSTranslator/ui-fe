@@ -178,7 +178,10 @@ const ResultDetailView: FC = () => {
           activeFilters={activeFilters}
           graph={graph}
           graphActive={graphActive}
-          leadingControls={
+          hasSummary={hasSummary}
+          hasUser={!!user}
+          nameString={nameString}
+          renderLeadingControls={summaryButton =>
             (hasSummary || !isPathfinder) &&
             <ResultItemInteractables
               bare
@@ -190,12 +193,7 @@ const ResultDetailView: FC = () => {
               isEven={false}
               isPathfinder={isPathfinder}
               nameString={nameString}
-              result={result}
-              hasSummary={hasSummary}
-              pk={pk}
-              diseaseId={objectNode?.id || ""}
-              diseaseName={objectNode?.names[0] || ""}
-              diseaseDescription={objectNode?.descriptions[0] || ""}
+              summaryButton={summaryButton}
             />
           }
           pathCount={pathCount}
