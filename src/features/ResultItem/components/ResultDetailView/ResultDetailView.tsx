@@ -1,36 +1,32 @@
-import { FC, useState, useCallback, useMemo, lazy, Suspense } from 'react';
+import { FC, useState, useCallback, useMemo } from 'react';
 import { useParams } from 'react-router-dom';
 import { useSelector } from 'react-redux';
 import { getResultSetById, getResultById, getNodeById, getNodeSpecies } from '@/features/ResultList/slices/resultsSlice';
 import { getDataFromQueryVar } from '@/features/Core/utils/urlHelpers';
 import { formatBiolinkEntity, formatBiolinkNode } from '@/features/Core/utils/stringFormatters';
-import { getPathCount } from '@/features/Core/utils/resultHelpers';
-import { getEvidenceCounts } from '@/features/Evidence/utils/utilities';
+import { useResultCounts } from '@/features/ResultItem/hooks/useResultCounts';
 import { useDecodedParams } from '@/features/Core/hooks/useDecodedParams';
 import { useResultListContext } from '@/features/ResultList/context/ResultListContext';
 import { useBookmarkItem } from '@/features/ResultItem/hooks/useBookmarkItem';
-import PathView from '@/features/ResultItem/components/PathView/PathView';
-import LoadingBar from '@/features/Core/components/LoadingBar/LoadingBar';
-import Tabs from '@/features/Core/components/Tabs/Tabs';
-import Tab from '@/features/Core/components/Tabs/Tab';
 import { resultToGraphData } from '@/features/ResultGraphView/utils/graphFunctions';
 import ResultDetailViewSkeleton from '@/features/ResultItem/components/ResultDetailViewSkeleton/ResultDetailViewSkeleton';
+import ResultDetailTabs from '@/features/ResultItem/components/ResultDetailTabs/ResultDetailTabs';
 import ViewNotFound from '@/features/Navigation/components/ViewNotFound/ViewNotFound';
 import ClampedDescription from '@/features/ResultItem/components/ClampedDescription/ClampedDescription';
 import styles from './ResultDetailView.module.scss';
 import ResultItemName from '@/features/ResultItem/components/ResultItemName/ResultItemName';
 import ResultItemInteractables from '@/features/ResultItem/components/ResultItemInteractables/ResultItemInteractables';
 import BookmarkConfirmationModal from '@/features/ResultItem/components/BookmarkConfirmationModal/BookmarkConfirmationModal';
-import { currentConfig, currentUser } from '@/features/UserAuth/slices/userSlice';
-import { getNodeDescription, getResultRoleTagsString } from '@/features/ResultItem/utils/utilities';
-import { isResultSummaryEnabled } from '@/features/ResultItem/utils/resultSummaryFunctions';
+import { currentUser } from '@/features/UserAuth/slices/userSlice';
+import { getNodeDescription, getResultRoleTagsString, NO_PATH_FILTER_STATE } from '@/features/ResultItem/utils/utilities';
+import { useResultSummaryEnabled } from '@/features/ResultItem/hooks/resultSummaryHooks';
 import ViewTopBar from '@/features/Navigation/components/ViewTopBar/ViewTopBar';
 import FilteredOutWrapper from '@/features/Core/components/FilteredOutWrapper/FilteredOutWrapper';
 import { joinClasses } from '@/features/Core/utils/classHelpers';
 import { useResultCanvasDrag } from '@/features/ResultItem/hooks/useResultCanvasDrag';
 import dragStyles from '@/features/DragAndDrop/styles/resultEntityDraggable.module.scss';
-
-const GraphView = lazy(() => import('@/features/ResultGraphView/components/GraphView/GraphView'));
+import ResultStepper from '@/features/ResultItem/components/ResultStepper/ResultStepper';
+import ResultEvidenceSummary from '@/features/ResultItem/components/ResultEvidenceSummary/ResultEvidenceSummary';
 
 const ResultDetailView: FC = () => {
   const { resultId } = useParams();
@@ -47,22 +43,14 @@ const ResultDetailView: FC = () => {
     activeEntityFilters,
     activeFilters,
     availableFilters,
-    bookmarkAddedToast,
-    bookmarkRemovedToast,
-    handleBookmarkError,
     handleClearAllFilters,
     isPathfinder,
     pathFilterState,
+    pathRankState,
     pk,
-    queryNodeDescription,
-    queryNodeID,
-    queryNodeLabel,
-    queryType,
     resultsLoading,
     setShowHiddenPaths,
     showHiddenPaths,
-    shouldUpdateResultsAfterBookmark,
-    updateUserSaves,
     userSaves,
     visibleResultIds,
   } = useResultListContext();
@@ -70,16 +58,8 @@ const ResultDetailView: FC = () => {
   const [graphActive, setGraphActive] = useState(false);
 
   const user = useSelector(currentUser);
-  const config = useSelector(currentConfig);
-  const hasSummary = isResultSummaryEnabled(queryType, config);
-  const evidenceCounts = useMemo(
-    () => result ? (result.evidenceCount ?? getEvidenceCounts(resultSet, result)) : null,
-    [resultSet, result]
-  );
-  const pathCount = useMemo(
-    () => result && resultSet ? getPathCount(resultSet, result.paths) : 0,
-    [resultSet, result]
-  );
+  const hasSummary = useResultSummaryEnabled();
+  const { evidenceCounts, pathCount, maxEvidenceTotal } = useResultCounts(resultSet, result);
   const typeString = subjectNode?.types[0] ? formatBiolinkEntity(subjectNode.types[0]) : '';
   const nameString = result?.drug_name && subjectNode ? formatBiolinkNode(result.drug_name, typeString, getNodeSpecies(subjectNode)) : '';
   const resultDescription = subjectNode ? getNodeDescription(subjectNode) : null;
@@ -99,21 +79,7 @@ const ResultDetailView: FC = () => {
     handleNotesClick: handleNotesClickHook,
     handleRemovalApproval: handleBookmarkRemovalApproval,
     resetRemovalApproval,
-  } = useBookmarkItem({
-    bookmarkItem,
-    result,
-    resultSet,
-    queryNodeID,
-    queryNodeLabel,
-    queryNodeDescription,
-    queryType,
-    currentQueryID: pk,
-    bookmarkAddedToast,
-    bookmarkRemovedToast,
-    handleBookmarkError,
-    updateUserSaves,
-    shouldUpdateResultsAfterBookmark,
-  });
+  } = useBookmarkItem({ bookmarkItem, result, resultSet });
 
   const handleNotesClick = useCallback(async () => {
     await handleNotesClickHook(activateNotes, nameString);
@@ -124,7 +90,7 @@ const ResultDetailView: FC = () => {
     attributes: resultDragAttributes,
     listeners: resultDragListeners,
     isDragging: isResultDragging,
-    canDrag: canDragResult,
+    showDragCursor: showResultDragCursor,
     onContextMenu: handleResultContextMenu,
   } = useResultCanvasDrag(result?.id, pk);
 
@@ -140,7 +106,7 @@ const ResultDetailView: FC = () => {
   // The result set can be cached in Redux while the list refetches, so this reads
   // the list's own loading state to stay in sync with `visibleResultIds` below.
   if (resultsLoading) {
-    return <ResultDetailViewSkeleton />;
+    return <ResultDetailViewSkeleton showInteractables={!isPathfinder} showSummary={hasSummary} />;
   }
 
   // Not found
@@ -152,7 +118,7 @@ const ResultDetailView: FC = () => {
 
   return (
     <div className={styles.resultDetailView}>
-      <ViewTopBar/>
+      <ViewTopBar stepper={<ResultStepper resultId={result.id} />} />
       <FilteredOutWrapper
         isFilteredOut={isFilteredOut}
         message="This result has been filtered out."
@@ -160,49 +126,62 @@ const ResultDetailView: FC = () => {
       >
         <div className={styles.tableHeader}>
           <span className={styles.tableHeaderRow}></span>
-          <span className={styles.tableHeaderRow}></span>
           <span className={styles.tableHeaderRow}>Evidence</span>
           <span className={styles.tableHeaderRow}>Paths</span>
         </div>
         <div className={styles.header}>
           <div className={styles.top}>
             <div className={styles.infoContainer}>
-              <div
-                ref={setResultDragRef}
-                className={joinClasses(
-                  styles.nameContainer,
-                  canDragResult && dragStyles.draggable,
-                  isResultDragging && dragStyles.dragging,
-                )}
-                onContextMenu={handleResultContextMenu}
-                {...resultDragListeners}
-                {...resultDragAttributes}
-              >
-                <ResultItemName
-                  isPathfinder={isPathfinder}
-                  subjectNode={subjectNode}
-                  objectNode={objectNode}
-                  item={result}
-                  activeEntityFilters={activeEntityFilters}
-                  nameString={nameString}
-                />
-              </div>
-                {
-                  resultTags && 
-                  <div className={styles.tags}>
-                    <span className={styles.tagsList}>{resultTags}</span>
-                  </div>
-                }
-                {
-                  resultDescription && !isPathfinder && (
-                  <ClampedDescription
-                    description={resultDescription}
-                    searchWords={activeEntityFilters}
-                    className={styles.description}
+              <div className={styles.nameRow}>
+                <div
+                  ref={setResultDragRef}
+                  className={joinClasses(
+                    styles.nameContainer,
+                    showResultDragCursor && dragStyles.draggable,
+                    isResultDragging && dragStyles.dragging,
+                  )}
+                  onContextMenu={handleResultContextMenu}
+                  {...resultDragListeners}
+                  {...resultDragAttributes}
+                >
+                  <ResultItemName
+                    isPathfinder={isPathfinder}
+                    subjectNode={subjectNode}
+                    objectNode={objectNode}
+                    item={result}
+                    activeEntityFilters={activeEntityFilters}
+                    nameString={nameString}
                   />
-                )}
+                </div>
+              </div>
+              {
+                resultTags &&
+                <div className={styles.tags}>
+                  <span className={styles.tagsList}>{resultTags}</span>
+                </div>
+              }
+              {
+                resultDescription && !isPathfinder && (
+                <ClampedDescription
+                  description={resultDescription}
+                  searchWords={activeEntityFilters}
+                  className={styles.description}
+                />
+              )}
             </div>
+            <ResultEvidenceSummary evidenceCounts={evidenceCounts} maxEvidenceTotal={maxEvidenceTotal} pathCount={pathCount} />
+          </div>
+
+        </div>
+        <ResultDetailTabs
+          activeEntityFilters={activeEntityFilters}
+          activeFilters={activeFilters}
+          graph={graph}
+          graphActive={graphActive}
+          leadingControls={
+            (hasSummary || !isPathfinder) &&
             <ResultItemInteractables
+              bare
               handleBookmarkClick={handleBookmarkClick}
               handleNotesClick={handleNotesClick}
               hasNotes={itemHasNotes}
@@ -218,65 +197,17 @@ const ResultDetailView: FC = () => {
               diseaseName={objectNode?.names[0] || ""}
               diseaseDescription={objectNode?.descriptions[0] || ""}
             />
-            <div className={`${styles.evidenceContainer} ${styles.resultSub}`}>
-              <span className={styles.evidenceLink}>
-                <div>
-                  {
-                    evidenceCounts && evidenceCounts.publicationCount > 0  &&
-                    <span className={styles.info}>Publications ({evidenceCounts.publicationCount})</span>
-                  }
-                  {
-                    evidenceCounts && evidenceCounts.clinicalTrialCount > 0  &&
-                    <span className={styles.info}>Clinical Trials ({evidenceCounts.clinicalTrialCount})</span>
-                  }
-                  {
-                    evidenceCounts && evidenceCounts.miscCount > 0  &&
-                    <span className={styles.info}>Misc ({evidenceCounts.miscCount})</span>
-                  }
-                  {
-                    evidenceCounts && evidenceCounts.sourceCount > 0  &&
-                    <span className={styles.info}>Sources ({evidenceCounts.sourceCount})</span>
-                  }
-                </div>
-              </span>
-            </div>
-            <div className={`${styles.pathsContainer} ${styles.resultSub}`}>
-              <span className={styles.paths}>
-                <span className={styles.pathsNum}>{ pathCount } {pathCount > 1 ? "Paths" : "Path"}</span>
-              </span>
-            </div>
-          </div>
-
-        </div>
-        <Tabs
-          isOpen
-          className={styles.tabs}
-          handleTabSelection={(heading) => setGraphActive(heading === 'Graph')}
-        >
-          <Tab heading="Paths" className={styles.pathsTab}>
-            <PathView
-              active
-              activeEntityFilters={activeEntityFilters}
-              activeFilters={activeFilters}
-              isEven={false}
-              pathArray={result.paths}
-              pathFilterState={pathFilterState ?? {}}
-              pk={pk ?? ''}
-              resultId={result.id}
-              setShowHiddenPaths={setShowHiddenPaths}
-              showHiddenPaths={showHiddenPaths}
-            />
-          </Tab>
-          <Tab heading="Graph">
-            <Suspense fallback={<LoadingBar useIcon reducedPadding />}>
-              <GraphView
-                graph={graph}
-                active={graphActive}
-                resultSet={resultSet ?? undefined}
-              />
-            </Suspense>
-          </Tab>
-        </Tabs>
+          }
+          pathCount={pathCount}
+          pathFilterState={pathFilterState ?? NO_PATH_FILTER_STATE}
+          pathRankState={pathRankState}
+          pk={pk ?? ''}
+          result={result}
+          resultSet={resultSet ?? undefined}
+          setGraphActive={setGraphActive}
+          setShowHiddenPaths={setShowHiddenPaths}
+          showHiddenPaths={showHiddenPaths}
+        />
       </FilteredOutWrapper>
       <BookmarkConfirmationModal
         isOpen={bookmarkRemovalConfirmationModalOpen}

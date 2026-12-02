@@ -9,7 +9,7 @@ import { useScrollToHash } from '@/features/Core/hooks/useScrollToHash';
 import { Outlet, NavLink, useLocation } from 'react-router-dom';
 import { MAIN_CONTENT_ELEMENT_ID, MAIN_SCROLL_ELEMENT_ID } from '@/features/Navigation/utils/navigationUtils';
 import { commonQueryClientOptions } from '@/features/Core/utils/queryClientConfig';
-import { useFetchConfigAndPrefs, useGetSessionStatus } from '@/features/UserAuth/utils/userApi';
+import { isSessionStatusValid, useFetchConfigAndPrefs, useGetSessionStatus } from '@/features/UserAuth/utils/userApi';
 import { AppToastContainer } from '@/features/Core/components/AppToastContainer/AppToastContainer';
 import Footer from '@/features/Page/components/Footer/Footer';
 import SmallScreenOverlay from '@/features/Core/components/SmallScreenOverlay/SmallScreenOverlay';
@@ -38,6 +38,15 @@ const CanvasPane = lazy(() => import('@/features/Canvas/components/CanvasPane/Ca
 const CanvasSync = lazy(() => import('@/features/Canvas/components/CanvasSync/CanvasSync'));
 
 const queryClient = new QueryClient(commonQueryClientOptions);
+
+// dnd-kit auto-scrolls every scrollable ancestor of the dragged node when the
+// pointer nears its edge. Drops land on the canvas pane, sidebar cards, or the
+// floating create button, none of which need the main content to move, and
+// scrolling it mid-drag shifts the page out from under the drop targets.
+// Sidebar lists stay auto-scrollable so long lists remain reachable.
+const DND_AUTO_SCROLL = {
+  canScroll: (element: Element) => element.id !== MAIN_SCROLL_ELEMENT_ID,
+};
 
 const App = ({children}: {children?: ReactNode}) => {
 
@@ -69,7 +78,7 @@ const App = ({children}: {children?: ReactNode}) => {
   const { pathnameClass, additionalClasses } = getPathnameClasses(location.pathname);
 
   const [sessionStatus] = useGetSessionStatus();
-  useFetchConfigAndPrefs(sessionStatus ? !!sessionStatus.user : undefined, setGaID, setGtmID);
+  useFetchConfigAndPrefs(sessionStatus ? isSessionStatusValid(sessionStatus) : undefined, setGaID, setGtmID);
   useScrollToHash();
 
   // Drag and drop state
@@ -120,7 +129,12 @@ const App = ({children}: {children?: ReactNode}) => {
                 <Suspense fallback={null}>
                   {canvasEnabled && <CanvasSync />}
                 </Suspense>
-                <DndContext sensors={sensors} onDragStart={handleDragStart} onDragEnd={handleDragEnd}>
+                <DndContext
+                  sensors={sensors}
+                  autoScroll={DND_AUTO_SCROLL}
+                  onDragStart={handleDragStart}
+                  onDragEnd={handleDragEnd}
+                >
                   <div className="layout">
                     <Sidebar className={isSmallScreen ? 'smallScreen' : ''} />
                     <main id={MAIN_CONTENT_ELEMENT_ID} className='content'>

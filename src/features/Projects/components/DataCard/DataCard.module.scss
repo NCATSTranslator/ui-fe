@@ -26,6 +26,15 @@
       grid-template-columns: $queryCardColumns;
     }
   }
+  &.canvasCard {
+    background: $lightGray;
+    .container {
+      grid-template-columns: $canvasCardColumns;
+    }
+    &.activeCanvas, &:hover {
+      background: $lightPurpleTwo;
+    }
+  }
   &:hover {
     background-color: $whiteHover;
     cursor: pointer;
@@ -147,28 +156,31 @@
     justify-content: center;
     position: relative;
   }
-  .addToProjectButton {
+}
+
+// Top-level so these apply inside the portaled OptionsPane
+.addToProjectButton {
+  svg path {
+    stroke: $white;
+    fill: $darkGray;
+  }
+  &:hover {
     svg path {
       stroke: $white;
-      fill: $darkGray;
-    }
-    &:hover {
-      svg path {
-        stroke: $white;
-        fill: $purpleOne;
-      }
+      fill: $purpleOne;
     }
   }
-  .removeFromProjectButton {
+}
+
+.removeFromProjectButton {
+  svg path {
+    stroke: $darkGray;
+    fill: $white;
+  }
+  &:hover {
     svg path {
-      stroke: $darkGray;
-      fill: $white;
-    }
-    &:hover {
-      svg path {
-        stroke: $purpleOne;
-        fill: $purpleOne;
-      }
+      stroke: $purpleOne;
+      fill: $purpleOne;
     }
   }
 }

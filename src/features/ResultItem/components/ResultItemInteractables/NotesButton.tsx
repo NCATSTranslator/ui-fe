@@ -1,12 +1,13 @@
 import { FC } from "react";
-import { Link } from 'react-router-dom';
 import Notes from "@/assets/icons/buttons/Notes/Notes.svg?react"
 import NotesFilled from "@/assets/icons/buttons/Notes/Filled Notes.svg?react"
 import Tooltip from '@/features/Core/components/Tooltip/Tooltip';
 import Button from "@/features/Core/components/Button/Button";
+import LoginPrompt from "@/features/ResultItem/components/ResultItemInteractables/LoginPrompt";
 import styles from './ResultItemInteractables.module.scss';
 
 interface NotesButtonProps {
+  /** Notes need a signed-in user; without one the button explains why instead of acting. */
   hasUser: boolean;
   isPathfinder: boolean;
   hasNotes: boolean;
@@ -21,12 +22,14 @@ const NotesButton: FC<NotesButtonProps> = ({
   onNotesClick,
   nameStringNoApostrophes
 }) => {
-  if (!hasUser || isPathfinder) return null;
+  if (isPathfinder) return null;
 
   return (
-    <Button 
-      className={`${styles.icon} ${styles.notesIcon} ${hasNotes ? styles.filled : ''}`}
-      handleClick={onNotesClick}
+    // aria-disabled rather than disabled, so the tooltip can still explain why.
+    <Button
+      className={`${styles.icon} ${styles.notesIcon} ${hasUser && hasNotes ? styles.filled : ''}`}
+      handleClick={hasUser ? onNotesClick : undefined}
+      aria-disabled={!hasUser}
       dataTooltipId={`notes-tooltip-${nameStringNoApostrophes}`}
       variant="secondary"
       small
@@ -43,9 +46,7 @@ const NotesButton: FC<NotesButtonProps> = ({
       />
       <Tooltip id={`notes-tooltip-${nameStringNoApostrophes}`}>
         <span className={styles.tooltip}>
-          Add your own custom notes to this result. <br/> 
-          (You can also view and edit notes on your<br/> 
-          bookmarked results in your <Link to="/projects" target='_blank'>Projects</Link>).
+          {hasUser ? <>Add your own custom notes to this result.</> : <LoginPrompt action="add notes to this result" />}
         </span>
       </Tooltip>
       <span className={styles.label}>Notes</span>

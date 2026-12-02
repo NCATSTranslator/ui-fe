@@ -1,5 +1,5 @@
 import { useMemo, useState, useCallback, useRef, useEffect } from 'react';
-import { useSelector } from 'react-redux';
+import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
 import debounce from 'lodash/debounce';
 import { Example, QueryItem, AutocompleteItem, AutocompleteConfig, ExampleQueries, QueryType } from '@/features/Query/types/querySubmission';
@@ -8,13 +8,13 @@ import { defaultQueryFilterFactory } from '@/features/Query/utils/queryTypeFilte
 import { queryTypeAnnotator } from '@/features/Query/utils/queryTypeAnnotators';
 import { combinedQueryFormatter } from '@/features/Query/utils/queryTypeFormatters';
 import { getResultsShareURLPath, getPathfinderResultsShareURLPath, getLookupResultsShareURLPath } from '@/features/Core/utils/web';
-import { API_PATH_PREFIX } from '@/features/UserAuth/utils/userApi';
+import { API_PATH_PREFIX, fetchSessionStatus, isSessionStatusValid } from '@/features/UserAuth/utils/userApi';
 import { buildInitialQueryItemState } from '@/features/Query/utils/queryInitState';
 import { autocompleteItemFromNodeParams } from '@/features/Query/hooks/queryInitHelpers';
 import { useStateSyncedTo } from '@/features/Query/hooks/useStateSyncedTo';
 import { useClearHomeQueryNodeParams } from '@/features/Query/hooks/useClearHomeQueryNodeParams';
-import { currentConfig } from '@/features/UserAuth/slices/userSlice';
-import { errorToast, unsupportedSmartQueryCategoryToast } from '@/features/Core/utils/toastMessages';
+import { currentConfig, currentUser, setCurrentUser } from '@/features/UserAuth/slices/userSlice';
+import { errorToast, unauthorizedErrorToast, unsupportedSmartQueryCategoryToast } from '@/features/Core/utils/toastMessages';
 import { noop } from '@/features/Core/utils/constants';
 import { trackEvent } from '@/features/Analytics/utils/dataLayer';
 import type { AnalyticsEventMap, QueryTypeName } from '@/features/Analytics/types/analytics';
@@ -23,19 +23,21 @@ import type { AnalyticsEventMap, QueryTypeName } from '@/features/Analytics/type
 const isAcceptedSubmission = (data: { data?: unknown; status?: string }): boolean =>
   !!data.data && data.status === 'complete';
 
-type QuerySubmittedParams = Omit<AnalyticsEventMap['query_submitted'], 'query_type' | 'project_attached'>;
+type QuerySubmittedParams = Omit<AnalyticsEventMap['query_submitted'], 'query_type' | 'project_attached' | 'logged_in'>;
 
 /** Reports query_submitted only for a submission the backend accepted, so call sites need no guard. */
 const trackAcceptedQuerySubmission = (
   data: { data?: unknown; status?: string },
   queryType: QueryTypeName,
   projectId: string | undefined,
+  isLoggedIn: boolean,
   params: QuerySubmittedParams,
 ): void => {
   if (!isAcceptedSubmission(data)) return;
   trackEvent('query_submitted', {
     query_type: queryType,
     project_attached: projectId ? 'true' : 'false',
+    logged_in: isLoggedIn ? 'true' : 'false',
     ...params,
   });
 };
@@ -119,6 +121,135 @@ export const useExampleQueries = (cachedQueries: Example[] | undefined): Example
   }, [cachedQueries]);
 };
 
+const SUBMISSION_ERROR_TEXT = "We were unable to submit your query at this time. Please attempt to submit it again or try again later.";
+
+type QuerySubmissionResponse = { data: string; status?: string };
+
+/** The request body for a query (minus its project, which runSubmission attaches) plus the analytics attributes describing it. */
+interface SubmissionRequest {
+  body: object;
+  analytics: QuerySubmittedParams;
+}
+
+interface SubmissionOptions {
+  /** Only navigate when the backend accepted the query (single queries); others navigate regardless. */
+  requireAccepted?: boolean;
+  /** From the results page, open the new query in a new tab instead of navigating. */
+  openInNewTabFromResults?: boolean;
+}
+
+/** The login the app was relying on for a submission is no longer valid. */
+class SessionExpiredError extends Error {
+  constructor() {
+    super('Session expired');
+    this.name = 'SessionExpiredError';
+  }
+}
+
+/** POSTs a query request and returns the parsed response. */
+const postQuery = async (body: object): Promise<QuerySubmissionResponse> => {
+  const response = await fetch(`${API_PATH_PREFIX}/query`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+  });
+  // The backend only refuses a submission for want of a login when it names a project.
+  if (response.status === 401)
+    throw new SessionExpiredError();
+  return response.json();
+};
+
+const singleSubmission = (item: QueryItem, node: NonNullable<QueryItem['node']>): SubmissionRequest => ({
+  body: {
+    curie: node.id,
+    type: item.type.targetType,
+    direction: item.type.direction,
+    node_one_label: node.label,
+  },
+  analytics: {
+    query_template_id: String(item.type.id),
+    query_template_label: item.type.label,
+    subject_category: item.type.filterType,
+    object_category: item.type.targetType,
+  },
+});
+
+const pathfinderSubmission = (itemOne: AutocompleteItem, itemTwo: AutocompleteItem, middleType?: string) => {
+  const subjectType = itemOne?.types?.[0] ?? "";
+  const objectType = itemTwo?.types?.[0] ?? "";
+  const constraint = middleType?.replace("biolink:", "");
+  const request: SubmissionRequest = {
+    body: {
+      type: 'pathfinder',
+      subject: { id: itemOne.id, category: subjectType },
+      object: { id: itemTwo.id, category: objectType },
+      constraint: middleType || null,
+      node_one_label: itemOne.label,
+      node_two_label: itemTwo.label,
+    },
+    analytics: { subject_category: subjectType, object_category: objectType, constraint_category: constraint },
+  };
+  return { request, constraint };
+};
+
+const lookupSubmission = (item: AutocompleteItem, objectCategory: string) => {
+  const rawCategory = objectCategory.replace("biolink:", "");
+  const subjectType = item.types?.[0] || "";
+  const request: SubmissionRequest = {
+    body: {
+      type: 'lookup',
+      subject: { id: item.id, category: subjectType },
+      object: { category: rawCategory },
+      node_one_label: item.label,
+    },
+    analytics: { subject_category: subjectType, object_category: rawCategory },
+  };
+  return { request, rawCategory };
+};
+
+/**
+ * The login-dependent parts of a submission. The backend accepts a query without a session, so a
+ * lapsed login would otherwise go through anonymously and never reach the user's query history:
+ * the session is confirmed before anything is sent, and if it has lapsed the user is told and
+ * marked logged out, so they can log back in or knowingly submit without an account.
+ */
+const useSubmissionLogin = () => {
+  const dispatch = useDispatch();
+  // undefined while the app's own session check is still in flight.
+  const user = useSelector(currentUser);
+
+  /**
+   * Resolves whether the submission is being made as a logged-in user, asking the backend unless
+   * the visitor is known to be logged out. Throws SessionExpiredError when a login the app was
+   * relying on has lapsed. While the login state is still loading there is no login to lapse, so
+   * the backend's answer simply decides it.
+   */
+  const confirmLogin = useCallback(async (): Promise<boolean> => {
+    if (user === null) return false;
+    const sessionValid = isSessionStatusValid(await fetchSessionStatus('GET'));
+    if (user && !sessionValid) throw new SessionExpiredError();
+    return sessionValid;
+  }, [user]);
+
+  /**
+   * Reports a failed submission to the user and analytics. A lapsed login is reported as such and
+   * the user marked logged out. A visitor who was never logged in has no login to lapse: a refusal
+   * for them (e.g. from a backend that still requires a login to submit) is an ordinary failure.
+   */
+  const reportFailure = useCallback((type: QueryTypeName, error: unknown, wasLoggedIn: boolean) => {
+    console.error(error);
+    if (error instanceof SessionExpiredError && wasLoggedIn) {
+      dispatch(setCurrentUser(null));
+      unauthorizedErrorToast();
+      return;
+    }
+    trackQuerySubmissionFailed(type, error);
+    errorToast(SUBMISSION_ERROR_TEXT);
+  }, [dispatch]);
+
+  return { isKnownLoggedIn: !!user, confirmLogin, reportFailure };
+};
+
 /**
  * Custom hook that manages query submission logic including API calls, error handling,
  * navigation, and Redux state updates. Provides loading state and submission function.
@@ -136,183 +267,81 @@ export const useQuerySubmission = (queryType: 'single' | 'pathfinder' | 'lookup'
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const navigate = useNavigate();
   const config = useSelector(currentConfig);
+  const { isKnownLoggedIn, confirmLogin, reportFailure } = useSubmissionLogin();
+
+  // Shared tail of an accepted submission: notify the caller, then go to the new query's results unless told not to.
+  const completeSubmission = useCallback((newQueryPath: string, openInNewTabFromResults: boolean) => {
+    submissionCallback();
+    if (!shouldNavigate) {
+      setIsLoading(false);
+      return;
+    }
+    if (openInNewTabFromResults && window.location.href.includes('results')) {
+      setIsLoading(false);
+      window.open(newQueryPath, "_blank", "noopener");
+      return;
+    }
+    navigate(`/${newQueryPath}`);
+  }, [navigate, shouldNavigate, submissionCallback]);
+
+  // Posts a query, reports the outcome, and navigates to its results page.
+  // Failures are reported here (toast + analytics) and never rethrown: no caller
+  // awaits these, so a rethrow would only surface as an unhandled rejection.
+  // Nothing is posted until the login the submission is made under is confirmed.
+  const runSubmission = useCallback(async (
+    type: QueryTypeName,
+    requestedProjectId: string | undefined,
+    { body, analytics }: SubmissionRequest,
+    buildResultsPath: (data: QuerySubmissionResponse) => string,
+    { requireAccepted = false, openInNewTabFromResults = false }: SubmissionOptions = {},
+  ) => {
+    setIsLoading(true);
+    // Starts from the login the app believes it has, so that a check which finds it lapsed is reported as such.
+    let isLoggedIn = isKnownLoggedIn;
+    try {
+      isLoggedIn = await confirmLogin();
+      // Only a logged-in user can attach a query to a project; a project left selected from before a logout is ignored.
+      const projectId = isLoggedIn ? requestedProjectId : undefined;
+      const data = await postQuery({ ...body, pid: projectId || null });
+      trackAcceptedQuerySubmission(data, type, projectId, isLoggedIn, analytics);
+      if (requireAccepted && !isAcceptedSubmission(data))
+        throw new Error(`Query submission not accepted (status: ${data.status ?? 'none'})`);
+      completeSubmission(buildResultsPath(data), openInNewTabFromResults);
+    } catch (error) {
+      reportFailure(type, error, isLoggedIn);
+      setIsLoading(false);
+    }
+  }, [completeSubmission, confirmLogin, reportFailure, isKnownLoggedIn]);
 
   const submitQuery = useCallback(async (item: QueryItem, projectId?: string) => {
-    if (!item?.node) {
+    const node = item?.node;
+    if (!node) {
       console.error("No node attached to query item, unable to submit");
       return;
     }
-
-    setIsLoading(true);
-
-    try {
-      const queryJson = JSON.stringify({
-        curie: item.node.id,
-        type: item.type.targetType,
-        direction: item.type.direction,
-        pid: projectId || null,
-        node_one_label: item.node.label
-      });
-
-      const response = await fetch(`${API_PATH_PREFIX}/query`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: queryJson,
-      });
-
-      const data = await response.json();
-
-      trackAcceptedQuerySubmission(data, 'single', projectId, {
-        query_template_id: String(item.type.id),
-        query_template_label: item.type.label,
-        subject_category: item.type.filterType,
-        object_category: item.type.targetType,
-      });
-
-      if (isAcceptedSubmission(data)) {
-        const nodeLabel = item.node?.label || "";
-        const nodeID = item.node?.id || "";
-        const newQueryPath = getResultsShareURLPath({
-          label: nodeLabel,
-          nodeID,
-          typeID: item.type.id,
-          resultID: '0',
-          pk: data.data,
-          shouldHash: config?.include_hashed_parameters,
-        });
-
-        submissionCallback();
-
-        if(!shouldNavigate) {
-          setIsLoading(false);
-          return;
-        }
-
-        if (window.location.href.includes('results')) {
-          setIsLoading(false);
-          window.open(newQueryPath, "_blank", "noopener");
-        } else {
-          navigate(`/${newQueryPath}`);
-        }
-      }
-    } catch (error) {
-      trackQuerySubmissionFailed('single', error);
-      errorToast("We were unable to submit your query at this time. Please attempt to submit it again or try again later.");
-      setIsLoading(false);
-      console.error(error);
-    }
-  }, [navigate, config, shouldNavigate, submissionCallback]);
-
-  const submitPathfinderQuery = useCallback(async (
-    itemOne: AutocompleteItem,
-    itemTwo: AutocompleteItem,
-    middleType?: string,
-    projectId?: string,
-  ) => {
-    setIsLoading(true);
-
-    try {
-      let subjectType = (!!itemOne?.types) ? itemOne.types[0] : "";
-      let objectType = (!!itemTwo?.types) ? itemTwo.types[0] : "";
-      let queryJson = JSON.stringify({
-        type: 'pathfinder',
-        subject: {id: itemOne.id, category: subjectType},
-        object: {id: itemTwo.id, category: objectType},
-        pid: projectId || null,
-        constraint: middleType || null,
-        node_one_label: itemOne.label,
-        node_two_label: itemTwo.label
-      });
-
-      const response = await fetch(`${API_PATH_PREFIX}/query`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: queryJson
-      });
-
-      const data = await response.json();
-      const constraint = middleType?.replace("biolink:", "");
-      trackAcceptedQuerySubmission(data, 'pathfinder', projectId, {
-        subject_category: subjectType,
-        object_category: objectType,
-        constraint_category: constraint,
-      });
-      let newQueryPath = getPathfinderResultsShareURLPath({
-        itemOne,
-        itemTwo,
+    await runSubmission('single', projectId, singleSubmission(item, node),
+      (data) => getResultsShareURLPath({
+        label: node.label || "",
+        nodeID: node.id || "",
+        typeID: item.type.id,
         resultID: '0',
-        constraint,
         pk: data.data,
         shouldHash: config?.include_hashed_parameters,
-      });
-      submissionCallback();
-      if (!shouldNavigate) {
-        setIsLoading(false);
-        return;
-      }
-      navigate(`/${newQueryPath}`);
+      }),
+      { requireAccepted: true, openInNewTabFromResults: true });
+  }, [config, runSubmission]);
 
-    } catch (error) {
-      errorToast("We were unable to submit your query at this time. Please attempt to submit it again or try again later.");
-      trackQuerySubmissionFailed('pathfinder', error);
-      setIsLoading(false);
-      console.log(error);
-      throw error;
-    }
-  }, [navigate, config, shouldNavigate, submissionCallback]);
+  const submitPathfinderQuery = useCallback(async (itemOne: AutocompleteItem, itemTwo: AutocompleteItem, middleType?: string, projectId?: string) => {
+    const { request, constraint } = pathfinderSubmission(itemOne, itemTwo, middleType);
+    await runSubmission('pathfinder', projectId, request,
+      (data) => getPathfinderResultsShareURLPath({ itemOne, itemTwo, resultID: '0', constraint, pk: data.data, shouldHash: config?.include_hashed_parameters }));
+  }, [config, runSubmission]);
 
-  const submitLookupQuery = useCallback(async (
-    item: AutocompleteItem,
-    objectCategory: string,
-    projectId?: string,
-  ) => {
-    setIsLoading(true);
-
-    try {
-      const rawCategory = objectCategory.replace("biolink:", "");
-      const subjectType = item.types?.[0] || "";
-      const queryJson = JSON.stringify({
-        type: 'lookup',
-        subject: { id: item.id, category: subjectType },
-        object: { category: rawCategory },
-        node_one_label: item.label,
-        pid: projectId || null,
-      });
-
-      const response = await fetch(`${API_PATH_PREFIX}/query`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: queryJson,
-      });
-
-      const data = await response.json();
-      trackAcceptedQuerySubmission(data, 'lookup', projectId, {
-        subject_category: subjectType,
-        object_category: rawCategory,
-      });
-      const newQueryPath = getLookupResultsShareURLPath(
-        item,
-        rawCategory,
-        '0',
-        data.data,
-        config?.include_hashed_parameters
-      );
-      submissionCallback();
-
-      if (!shouldNavigate) {
-        setIsLoading(false);
-        return;
-      }
-      navigate(`/${newQueryPath}`);
-
-    } catch (error) {
-      errorToast("We were unable to submit your query at this time. Please attempt to submit it again or try again later.");
-      trackQuerySubmissionFailed('lookup', error);
-      setIsLoading(false);
-      console.error(error);
-      throw error;
-    }
-  }, [navigate, config, shouldNavigate, submissionCallback]);
+  const submitLookupQuery = useCallback(async (item: AutocompleteItem, objectCategory: string, projectId?: string) => {
+    const { request, rawCategory } = lookupSubmission(item, objectCategory);
+    await runSubmission('lookup', projectId, request,
+      (data) => getLookupResultsShareURLPath(item, rawCategory, '0', data.data, config?.include_hashed_parameters));
+  }, [config, runSubmission]);
 
   return {
     isLoading,
@@ -352,26 +381,35 @@ export const useAutocomplete = (
   const configRef = useRef(config);
   configRef.current = config;
 
+  // Monotonic id so only the latest in-flight request may update state
+  const requestIdRef = useRef(0);
+
   const delayedQuery = useMemo(
     () => debounce(
       (inputText: string) => {
         if (inputText.length < 2) {
+          requestIdRef.current += 1;
           setAutoCompleteItems(null);
           setLoadingAutocomplete(false);
           return;
         }
-        const { functions, limitTypes, limitPrefixes, excludePrefixes } = configRef.current;
-        if (functions) {
-          getAutocompleteTerms(
-            inputText,
-            setLoadingAutocomplete,
-            setAutoCompleteItems,
-            functions,
-            limitTypes || [],
-            limitPrefixes || [],
-            excludePrefixes || [],
-            nameResolverEndpoint
-          );
+        const config = configRef.current;
+        if (config.functions) {
+          const requestId = ++requestIdRef.current;
+          setLoadingAutocomplete(true);
+          getAutocompleteTerms(inputText, config, nameResolverEndpoint)
+            .then((items) => {
+              if (requestId !== requestIdRef.current) return;
+              setAutoCompleteItems(items);
+            })
+            .catch((error) => {
+              if (requestId !== requestIdRef.current) return;
+              console.log(error);
+            })
+            .finally(() => {
+              if (requestId !== requestIdRef.current) return;
+              setLoadingAutocomplete(false);
+            });
         }
       },
       750
@@ -379,7 +417,19 @@ export const useAutocomplete = (
     [nameResolverEndpoint]
   );
 
-  const clearAutocompleteItems = useCallback(() => setAutoCompleteItems(null), []);
+  useEffect(() => {
+    return () => {
+      delayedQuery.cancel();
+      requestIdRef.current += 1;
+    };
+  }, [delayedQuery]);
+
+  const clearAutocompleteItems = useCallback(() => {
+    delayedQuery.cancel();
+    requestIdRef.current += 1;
+    setAutoCompleteItems(null);
+    setLoadingAutocomplete(false);
+  }, [delayedQuery]);
 
   return {
     autocompleteItems,

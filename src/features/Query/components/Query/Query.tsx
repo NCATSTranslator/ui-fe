@@ -2,14 +2,13 @@ import { useState, useEffect, useCallback, FC } from "react";
 import { useSelector } from 'react-redux';
 import { useLocation } from "react-router-dom";
 import { AutocompleteItem, QueryItem, QueryType } from "@/features/Query/types/querySubmission";
-import { currentConfig, currentUser } from "@/features/UserAuth/slices/userSlice";
+import { currentConfig } from "@/features/UserAuth/slices/userSlice";
 import { useQueryItem, useAutocompleteConfig, useAutocomplete, useQuerySubmission, useExampleQueries, useNameResolverEndpoint } from "@/features/Query/hooks/customQueryHooks";
 import { noop } from "@/features/Core/utils/constants";
 import { withGeneMatchLabel } from "@/features/Query/utils/autocompleteFunctions";
 import { queryTypes } from "@/features/Query/utils/queryTypes";
 import styles from './Query.module.scss';
 import QueryInputView from '@/features/Query/components/QueryInputView/QueryInputView';
-import { User } from "@/features/UserAuth/types/user";
 import { ProjectRaw } from "@/features/Projects/types/projects";
 
 interface QueryProps {
@@ -37,7 +36,6 @@ const Query: FC<QueryProps> = ({
 }) => {
   const { pathname } = useLocation();
   const config = useSelector(currentConfig);
-  const user = useSelector(currentUser) as User | null;
 
   const nameResolverEndpoint = useNameResolverEndpoint();
 
@@ -142,7 +140,6 @@ const Query: FC<QueryProps> = ({
               isLoading={isLoading}
               isError={isError}
               errorText={errorText}
-              user={user}
               exampleQueries={exampleQueries}
               onQueryTypeChange={handleQueryTypeChange}
               onQueryItemChange={handleQueryItemChange}

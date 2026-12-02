@@ -25,6 +25,10 @@ lint-warnings.txt
 .claude/
 .cursor/
 
+# root markdown notes (keep README)
+/*.md
+!/README.md
+
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
@@ -39,3 +43,5 @@ coverage
 e2e/test-results
 playwright-report
 test-results
+# local-only docs
+MANUAL_TESTING_CHECKLIST.md

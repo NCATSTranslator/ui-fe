@@ -14,6 +14,8 @@ import NotesButton from "@/features/ResultItem/components/ResultItemInteractable
 import { useStreamingSummaryState } from "@/features/ResultItem/hooks/resultSummaryHooks";
 
 interface ResultItemInteractablesProps {
+  /** Renders the buttons as bare icons, without the filled button background. */
+  bare?: boolean;
   handleBookmarkClick: () => Promise<string | number | false | null>;
   handleNotesClick: () => Promise<void>;
   hasNotes: boolean;
@@ -45,6 +47,7 @@ const ResultItemInteractables: FC<ResultItemInteractablesProps> = ({
   diseaseId,
   diseaseName,
   diseaseDescription,
+  bare = false,
 }) => {
   const resultSet = useSelector(getResultSetById(pk));
   const belowBreakpoint = useResponsiveBreakpoint();
@@ -92,7 +95,7 @@ const ResultItemInteractables: FC<ResultItemInteractablesProps> = ({
   return (
     <>
       <OutsideClickHandler
-        className={`${styles.interactables} ${!!isEven && styles.even}`}
+        className={`${styles.interactables} ${!!isEven && styles.even} ${bare ? styles.bare : ''}`}
         onOutsideClick={handleOutsideClick}
       >
         {(belowBreakpoint && !isPathfinder) && (
@@ -110,6 +113,7 @@ const ResultItemInteractables: FC<ResultItemInteractablesProps> = ({
         >
           <SummaryButton
             hasSummary={hasSummary}
+            hasUser={hasUser}
             hasCachedSummary={summaryState.hasCached}
             onGenerateSummary={handleGenerateSummary}
             nameStringNoApostrophes={nameStringNoApostrophes}

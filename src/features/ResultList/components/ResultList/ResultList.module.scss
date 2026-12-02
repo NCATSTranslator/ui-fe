@@ -8,6 +8,10 @@
   margin-bottom: $s;
   padding: 0 0 $s;
   position: relative;
+  // Centred at the page's max width, keeping a gutter of $l on narrower viewports.
+  .unsavedQueryBanner {
+    margin: $s max(#{$l}, calc((100% - #{$maxWidth}) / 2)) 0;
+  }
   .resultsContainer {
     display: grid;
     column-gap: $l;
@@ -18,7 +22,7 @@
     padding: 0 $l $l;
     .resultsTableContainer.pathfinder {
       .tableHead {
-        grid-template-columns: 1fr auto 110px 90px 24px;
+        grid-template-columns: 1fr $resultEvidenceColumn 90px 24px;
       }
     }
     .resultsTable {
@@ -45,7 +49,7 @@
         padding: 12px $s;
         border-radius: 5px 5px 0 0;
         user-select: none;
-        grid-template-columns: 1fr auto 110px 90px 24px;
+        grid-template-columns: 1fr $resultEvidenceColumn 90px 24px;
         column-gap: $s;
         .head {
           display: flex;
@@ -149,6 +153,15 @@
 
 .errorText {
   padding: 20px 12px;
+}
+
+.noMatchTitle {
+  margin-bottom: 4px;
+}
+
+.noMatchSubtitle {
+  font-size: 14px;
+  margin: 0;
 }
 
 .bottomLoadingButtonContainer {

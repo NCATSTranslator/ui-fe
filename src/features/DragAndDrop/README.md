@@ -62,7 +62,7 @@ Creates a drop zone for draggable items using dnd-kit's `useDroppable` hook with
 - `hideIndicator` (boolean, optional): Hide the drop indicator overlay (default: false, indicator is shown)
 - `indicatorText` (string, optional): Custom text for the drop indicator (default: "Drop here")
 - `indicatorStatus` ('default' | 'error', optional): Styling variant for the indicator, used to signal a drop that will be rejected (default: 'default')
-- `indicatorClass` (string, optional): Additional CSS classes for the indicator overlay
+- `indicatorClass` (string, optional): Extra class for the indicator. Set `--drop-indicator-size` in it to shrink the text for small targets instead of overriding `font-size`.
 - `indicateOnlyOnOver` (boolean, optional): Show feedback only while the pointer is over this area, rather than for the whole drag (default: false)
 - `canAccept` (function, optional): Filter function `(draggedData: DraggableData) => boolean` to determine if dragged item can be dropped
 - `data-testid` (string, optional): Test identifier
@@ -142,10 +142,10 @@ Floating chip shown in `DragOverlay` while dragging a result, node, edge, or pat
 
 Located in: `hooks/useResultEntityDraggable.ts`
 
-Applies `useDraggable` to result/path/node/edge UI without wrapping in an extra DOM node (needed for inline path layout). Disabled when there is no active canvas, when `data` is null, or when `options.disabled` is set; while disabled it returns empty `attributes` and `listeners` so nothing is bound.
+Applies `useDraggable` to result/path/node/edge UI without wrapping in an extra DOM node (needed for inline path layout). Enabled whenever a logged-in user has the canvas feature, since the canvas pane then always offers a drop target: the active canvas's drop zone, or the "Create New Canvas" pill when no canvas is active (it creates a canvas and adds the dropped entity). The canvas sidebar panel adds per-canvas cards and its own create button as additional targets. Also disabled when `data` is null or `options.disabled` is set; while disabled it returns empty `attributes` and `listeners` so nothing is bound.
 
 ```tsx
-const { attributes, listeners, setNodeRef, isDragging, disabled, canDrag } = useResultEntityDraggable(
+const { attributes, listeners, setNodeRef, isDragging, disabled, showDragCursor } = useResultEntityDraggable(
   { type: 'node', data: { id: node.id, pk } },
   { disabled: isEditing },
 );

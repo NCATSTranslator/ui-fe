@@ -1,8 +1,8 @@
-import { getEdgeById, getNodeById, getPathById } from "@/features/ResultList/slices/resultsSlice";
-import { Path, PathRank, Result, ResultEdge, ResultNode, ResultSet, PathFilterState, EdgeFilterState } from "@/features/ResultList/types/results.d";
+import { getEdgeById, getNodeById, getPathByIdShallow } from "@/features/ResultList/slices/resultsSlice";
+import { Path, PathRank, Result, ResultEdge, ResultNode, ResultSet, PathFilterState, PathRankState, EdgeFilterState } from "@/features/ResultList/types/results.d";
 import { isPath, isResultEdge } from "@/features/ResultList/types/checkers";
 import { Filter, Filters } from "@/features/ResultFiltering/types/filters";
-import { makePathRank, updatePathRanks, pathRankSort, makeEdgeRank, updateEdgeRank, getExcludingFilter } from "@/features/Core/utils/sortingFunctions";
+import { makePathRank, updatePathRanks, makeEdgeRank, updateEdgeRank, getExcludingFilter } from "@/features/Core/utils/sortingFunctions";
 import { getPathSequenceKey } from "@/features/Core/utils/resultHelpers";
 import * as filtering from "@/features/ResultFiltering/utils/filterFunctions";
 import cloneDeep from "lodash/cloneDeep";
@@ -124,22 +124,18 @@ const matchesShallowProperties = (resultSet: ResultSet, result: Result, normaliz
 };
 
 /**
- * Re-ranks a result's paths against the path filters, then re-sorts its path ranks.
+ * Re-ranks a result's paths against the path filters. Each rank already holds its
+ * resolved path, so the paths are not looked up again.
  */
 const updateResultPathRanks = (
   resultSet: ResultSet,
-  result: Result,
   pathRanks: Map<string, PathRank> | undefined,
   pathFilters: Filter[]
 ): void => {
-  for (const p of result.paths) {
-    const path = typeof p === "string" ? getPathById(resultSet, p) : p;
-    const rank = path?.id && pathRanks?.get(path.id);
-    if (path && rank) {
-      updatePathRanks(resultSet, path, rank, pathFilters);
-    }
+  if (!pathRanks) return;
+  for (const rank of pathRanks.values()) {
+    updatePathRanks(resultSet, rank.path, rank, pathFilters);
   }
-  pathRankSort([...pathRanks?.values() || []]);
 };
 
 /**
@@ -151,7 +147,7 @@ const updateResultPathRanks = (
  * - Matching the term against node names, curies, descriptions, and edge predicates
  *
  * During traversal, the function also mutates the corresponding `PathRank` objects to influence relevance scoring:
- * - Decreases rank for each matching element on a path
+ * - Decreases rank once, and records the filter as met, when any element on a path matches
  * - Sets an excluding rank when the term is an exclusion and the path matches
  *
  * @param resultSet - The full ResultSet containing all nodes, edges, and paths
@@ -173,7 +169,7 @@ export const findStringMatch = (
   for (let i = 0; i < result.paths.length; i++) {
     const path = isPath(result.paths[i])
       ? result.paths[i]
-      : getPathById(resultSet, result.paths[i] as string);
+      : getPathByIdShallow(resultSet, result.paths[i] as string);
 
     if (!!path && typeof path !== 'string') {
       const pathRank = (path.id) ? pathRanks.get(path.id) : null;
@@ -197,8 +193,8 @@ export const findStringMatch = (
       path: Path,
       pathRank: PathRank,
       isExclusion: boolean): boolean {
-    // Look for matches on any node/edge of this path, accumulating rank
-    // for every matching element (not just the first).
+    // Look for matches on any node/edge of this path. Every element is checked so
+    // match logging stays complete, but the filter is only credited once per path.
     for (let i = 0; i < path.subgraph.length; i++) {
       const item = isNodeIndex(i)
         ? getNodeById(resultSet, path.subgraph[i])
@@ -211,10 +207,14 @@ export const findStringMatch = (
         pathRank.rank = FILTERING_CONSTANTS.WEIGHT.HEAVY;
         return false;
       }
+      if (pathRank.matched.has(filter)) continue;
+      pathRank.matched.add(filter);
       pathRank.rank += -1 * FILTERING_CONSTANTS.WEIGHT.LIGHT;
     }
 
-    return (!isExclusion && pathRank.rank < 0);
+    // Whether this filter matched this path. The path's rank cannot answer that: it
+    // also reflects the other filters, so an earlier one could stand in for this one.
+    return pathRank.matched.has(filter);
   }
 }
 
@@ -222,6 +222,27 @@ export const handleResultsError = (errorExists = true, setIsError: (value: boole
   setIsError(errorExists);
   setIsLoading(false);
 }
+
+export interface ApplyFiltersOutcome {
+  results: Result[];
+  updatedEntityFilters: string[];
+  updatedPathFilterState: PathFilterState;
+  /** Rank of the display row of every path evaluated against the filters; drives the display order of a result's paths. */
+  updatedPathRankState: PathRankState;
+  updatedEdgeFilterState: EdgeFilterState;
+  facetCounts: {
+    resultFacets: Filter[];
+    negatedResultFacets: Filter[];
+    results: Result[];
+    negatedResults: Result[];
+  };
+  unrankedIsFiltered: boolean;
+  shouldResetPage: boolean;
+}
+
+/** Resolves a path reference (ID or object) against the result set. The path is read-only: it is not cloned. */
+const _resolvePath = (resultSet: ResultSet, p: string | Path): Path | null =>
+  typeof p === "string" ? getPathByIdShallow(resultSet, p) : p;
 
 /**
  * Applies all active filters (entity, result, facet, path) to the provided result set.
@@ -233,8 +254,8 @@ export const handleResultsError = (errorExists = true, setIsError: (value: boole
  * @param {Result[]} originalResults - The original, unfiltered list of results.
  * @param {ResultSet} summary - The complete context including path, node, and tag metadata.
  * @param {PathFilterState} pathFilterState - Current state of which paths are filtered out.
- * @returns {object} Filtering and facet metadata including final results, updated entity filters,
- * updated path filter state, grouped facet filters, and flags for UI reset logic.
+ * @returns {ApplyFiltersOutcome} Filtering and facet metadata including final results, updated entity filters,
+ * updated path filter state, path ranks, grouped facet filters, and flags for UI reset logic.
  */
 export const applyFilters = (
   filters: Filter[],
@@ -242,20 +263,7 @@ export const applyFilters = (
   originalResults: Result[],
   summary: ResultSet,
   pathFilterState: PathFilterState
-): {
-  results: Result[];
-  updatedEntityFilters: string[];
-  updatedPathFilterState: PathFilterState;
-  updatedEdgeFilterState: EdgeFilterState;
-  facetCounts: {
-    resultFacets: Filter[];
-    negatedResultFacets: Filter[];
-    results: Result[];
-    negatedResults: Result[];
-  };
-  unrankedIsFiltered: boolean;
-  shouldResetPage: boolean;
-} => {
+): ApplyFiltersOutcome => {
   let [resultFilters, pathFilters, edgeFilters, globalFilters] = filtering.groupFilterByType(filters);
   const resultFacets = resultFilters.filter(f => !filtering.isExclusion(f));
   const negatedResultFacets = resultFilters.filter(f => filtering.isExclusion(f));
@@ -266,26 +274,16 @@ export const applyFilters = (
       results: filteredResults,
       updatedEntityFilters: [],
       updatedPathFilterState: genPathFilterState(summary),
+      updatedPathRankState: {},
       updatedEdgeFilterState: {},
-      facetCounts: {
-        resultFacets: resultFacets,
-        negatedResultFacets: negatedResultFacets,
-        results: filteredResults,
-        negatedResults: []
-      },
+      facetCounts: { resultFacets, negatedResultFacets, results: filteredResults, negatedResults: [] },
       unrankedIsFiltered: false,
       shouldResetPage: false
     };
   }
 
   const resultPathRanks = new Map<string, Map<string, PathRank>>();
-  let [results, negatedResults, updatedEntityFilters] = _filterResults(
-    summary,
-    resultFilters,
-    originalResults,
-    resultPathRanks
-  );
-
+  const [results, negatedResults, updatedEntityFilters] = _filterResults(summary, resultFilters, originalResults, resultPathRanks);
   const resultsAfterFacets = _facetResults(summary, resultFacets, pathFilters, results, resultPathRanks);
   const unrankedIsFiltered = [...resultPathRanks.values()].some(rankMap =>
     [...rankMap.values()].some(rank => rank.rank < 0)
@@ -294,8 +292,8 @@ export const applyFilters = (
   for (const pathRanks of resultPathRanks.values()) {
     _updatePathFilterState(pathFilterState, [...pathRanks.values()], unrankedIsFiltered);
   }
-
   _propagateExclusionAcrossCompressionGroups(summary, resultsAfterFacets, pathFilters, pathFilterState);
+  const pathRankState = _genPathRankState(summary, results, resultPathRanks, pathFilterState);
 
   const finalResults = _filterResultsByPathFilterState(resultsAfterFacets, pathFilterState);
   const updatedEdgeFilterState = _genEdgeFilterState(summary, finalResults, edgeFilters);
@@ -305,146 +303,147 @@ export const applyFilters = (
     updatedEntityFilters,
     updatedEdgeFilterState,
     updatedPathFilterState: pathFilterState,
-    facetCounts: {
-      resultFacets,
-      negatedResultFacets,
-      results,
-      negatedResults
-    },
+    updatedPathRankState: pathRankState,
+    facetCounts: { resultFacets, negatedResultFacets, results, negatedResults },
     unrankedIsFiltered,
     shouldResetPage: finalResults.length > 0
   };
+};
 
-  /**
-   * Applies entity and result-level filters to the result set.
-   * Separates matched and negated results based on exclusion logic, while constructing
-   * per-result path rank maps for downstream facet filtering and path state updates.
-   *
-   * @param {ResultSet} resultSet - The full dataset used for path lookup and context.
-   * @param {Filter[]} filters - The filters to apply (entity or result type).
-   * @param {Result[]} originalResults - The unfiltered list of results to be evaluated.
-   * @param {Map<string, Map<string, PathRank>>} resultPathRanks - Output container mapping result IDs to their computed path ranks.
-   * @returns {[Result[], Result[], string[]]} A tuple containing:
-   *  - the filtered results,
-   *  - the negated (excluded) results,
-   *  - the updated list of active entity filter values.
-   */
-  function _filterResults(
-    resultSet: ResultSet,
-    filters: Filter[],
-    originalResults: Result[],
-    resultPathRanks: Map<string, Map<string, PathRank>>
-  ): [Result[], Result[], string[]] {
-    const filtered: Result[] = [];
-    const negated: Result[] = [];
-    const newEntityFilters: string[] = [];
-
-    for (const result of originalResults) {
-      const pathRanks = new Map<string, PathRank>();
-      for (const p of result.paths) {
-        const path: Path | null = typeof p === "string" ? getPathById(resultSet, p) : p as Path;
-        if (path?.id) {
-          pathRanks.set(path.id, makePathRank(path));
-        }
-      }
-
-      let include = true;
-      for (const filter of filters) {
-        if (
-          filtering.isEntityFilter(filter) &&
-          filtering.isExclusion(filter) === findStringMatch(resultSet, result, filter || "", pathRanks)
-        ) {
-          include = false;
-          negated.push(result);
-          break;
-        }
-
-        if (
-          filtering.isResultFilter(filter) &&
-          filtering.isExclusion(filter) === Object.keys(result.tags).some(tag => tag === filter.id)
-        ) {
-          include = false;
-          negated.push(result);
-          break;
-        }
-      }
-
-      if (include) {
-        filtered.push(result);
-        resultPathRanks.set(result.id, pathRanks);
-      }
-    }
-
-    for (const f of filters) {
-      if (filtering.isEntityFilter(f) && typeof f.value === "string")
-        newEntityFilters.push(f.value);
-    }
-
-    return [filtered, negated, newEntityFilters];
-  };
-
-  /**
-   * Applies facet-based filters to an already filtered list of results.
-   * Enforces AND logic between facet families and OR logic within each family.
-   * Updates and sorts per-path ranks for each retained result.
-   *
-   * @param {ResultSet} resultSet - The full dataset used for path and tag metadata.
-   * @param {Filter[]} resultFacets - The set of active facet filters to apply.
-   * @param {Filter[]} pathFilters - Filters applied to individual paths (e.g., to update ranks).
-   * @param {Result[]} filteredResults - The results that passed base filtering.
-   * @param {Map<string, Map<string, PathRank>>} resultPathRanks - A map of result IDs to their path rank structures.
-   * @returns {Result[]} A filtered list of results that satisfy the facet filtering logic.
-   */
-  function _facetResults(
-    resultSet: ResultSet,
-    resultFacets: Filter[],
-    pathFilters: Filter[],
-    filteredResults: Result[],
-    resultPathRanks: Map<string, Map<string, PathRank>>
-  ): Result[] {
-    const facetsByFamily: Record<string, Filter[]> = {};
-    for (const facet of resultFacets) {
-      const family = filtering.getFilterFamily(facet);
-      if (!facetsByFamily[family]) facetsByFamily[family] = [];
-      facetsByFamily[family].push(facet);
-    }
-
-    const results: Result[] = [];
-
-    for (const result of filteredResults) {
-      const include = Object.values(facetsByFamily).every(filters =>
-        filters.some(facet => facet.id && Object.prototype.hasOwnProperty.call(result.tags, facet.id))
-      );
-
-      if (!include) continue;
-
-      updateResultPathRanks(resultSet, result, resultPathRanks.get(result.id), pathFilters);
-      results.push(result);
-    }
-
-    return results;
-  };
-
-  /**
-   * Removes results whose paths are fully excluded by the current path filter state.
-   * A result is retained if at least one of its paths is not explicitly filtered out.
-   *
-   * @param {Result[]} results - The list of results to evaluate.
-   * @param {PathFilterState} pathFilterState - A map of path IDs to boolean values indicating exclusion.
-   * @returns {Result[]} The list of results that have at least one unfiltered path.
-   */
-  function _filterResultsByPathFilterState(
-    results: Result[],
-    pathFilterState: PathFilterState
-  ): Result[] {
-    return results.filter((result) =>
-      result.paths.some((p) => {
-        const pid = typeof p === "string" ? p : p.id;
-        return pid && !pathFilterState[pid];
-      })
-    );
+/** Ranks each of a result's paths, keyed by path ID, as the starting point for filter evaluation. */
+const _makeResultPathRanks = (resultSet: ResultSet, result: Result): Map<string, PathRank> => {
+  const pathRanks = new Map<string, PathRank>();
+  for (const p of result.paths) {
+    const path = _resolvePath(resultSet, p);
+    if (path?.id) pathRanks.set(path.id, makePathRank(path));
   }
-}
+  return pathRanks;
+};
+
+/**
+ * Whether a filter excludes a result: an inclusion filter the result fails to match,
+ * or an exclusion filter it does match. Filters of other types never exclude here.
+ */
+const _filterExcludesResult = (
+  resultSet: ResultSet,
+  result: Result,
+  filter: Filter,
+  pathRanks: Map<string, PathRank>
+): boolean => {
+  if (filtering.isEntityFilter(filter))
+    return filtering.isExclusion(filter) === findStringMatch(resultSet, result, filter, pathRanks);
+  if (filtering.isResultFilter(filter))
+    return filtering.isExclusion(filter) === Object.keys(result.tags).some(tag => tag === filter.id);
+  return false;
+};
+
+/**
+ * Applies entity and result-level filters to the result set.
+ * Separates matched and negated results based on exclusion logic, while constructing
+ * per-result path rank maps for downstream facet filtering and path state updates.
+ *
+ * @param {ResultSet} resultSet - The full dataset used for path lookup and context.
+ * @param {Filter[]} filters - The filters to apply (entity or result type).
+ * @param {Result[]} originalResults - The unfiltered list of results to be evaluated.
+ * @param {Map<string, Map<string, PathRank>>} resultPathRanks - Output container mapping result IDs to their computed path ranks.
+ * @returns {[Result[], Result[], string[]]} A tuple containing:
+ *  - the filtered results,
+ *  - the negated (excluded) results,
+ *  - the updated list of active entity filter values.
+ */
+const _filterResults = (
+  resultSet: ResultSet,
+  filters: Filter[],
+  originalResults: Result[],
+  resultPathRanks: Map<string, Map<string, PathRank>>
+): [Result[], Result[], string[]] => {
+  const filtered: Result[] = [];
+  const negated: Result[] = [];
+
+  for (const result of originalResults) {
+    const pathRanks = _makeResultPathRanks(resultSet, result);
+    if (filters.some(filter => _filterExcludesResult(resultSet, result, filter, pathRanks))) {
+      negated.push(result);
+    } else {
+      filtered.push(result);
+      resultPathRanks.set(result.id, pathRanks);
+    }
+  }
+
+  const newEntityFilters = filters
+    .filter(f => filtering.isEntityFilter(f) && typeof f.value === "string")
+    .map(f => f.value as string);
+
+  return [filtered, negated, newEntityFilters];
+};
+
+/**
+ * Applies facet-based filters to an already filtered list of results.
+ * Enforces AND logic between facet families and OR logic within each family.
+ * Updates per-path ranks for each retained result.
+ *
+ * @param {ResultSet} resultSet - The full dataset used for path and tag metadata.
+ * @param {Filter[]} resultFacets - The set of active facet filters to apply.
+ * @param {Filter[]} pathFilters - Filters applied to individual paths (e.g., to update ranks).
+ * @param {Result[]} filteredResults - The results that passed base filtering.
+ * @param {Map<string, Map<string, PathRank>>} resultPathRanks - A map of result IDs to their path rank structures.
+ * @returns {Result[]} A filtered list of results that satisfy the facet filtering logic.
+ */
+const _facetResults = (
+  resultSet: ResultSet,
+  resultFacets: Filter[],
+  pathFilters: Filter[],
+  filteredResults: Result[],
+  resultPathRanks: Map<string, Map<string, PathRank>>
+): Result[] => {
+  const facetsByFamily: Record<string, Filter[]> = {};
+  for (const facet of resultFacets) {
+    const family = filtering.getFilterFamily(facet);
+    if (!facetsByFamily[family]) facetsByFamily[family] = [];
+    facetsByFamily[family].push(facet);
+  }
+
+  const results: Result[] = [];
+  for (const result of filteredResults) {
+    const include = Object.values(facetsByFamily).every(filters =>
+      filters.some(facet => facet.id && Object.prototype.hasOwnProperty.call(result.tags, facet.id))
+    );
+    if (!include) continue;
+
+    updateResultPathRanks(resultSet, resultPathRanks.get(result.id), pathFilters);
+    results.push(result);
+  }
+  return results;
+};
+
+/**
+ * Removes results whose paths are fully excluded by the current path filter state.
+ * A result is retained if at least one of its paths is not explicitly filtered out.
+ *
+ * @param {Result[]} results - The list of results to evaluate.
+ * @param {PathFilterState} pathFilterState - A map of path IDs to boolean values indicating exclusion.
+ * @returns {Result[]} The list of results that have at least one unfiltered path.
+ */
+const _filterResultsByPathFilterState = (results: Result[], pathFilterState: PathFilterState): Result[] =>
+  results.filter((result) =>
+    result.paths.some((p) => {
+      const pid = typeof p === "string" ? p : p.id;
+      return pid && !pathFilterState[pid];
+    })
+  );
+
+/** Ranks a path's edges against the edge filters, skipping edges already ranked via another path. */
+const _rankPathEdges = (resultSet: ResultSet, path: Path, edgeFilters: Filter[], edgeFilterState: EdgeFilterState): void => {
+  for (const [i, elementID] of path.subgraph.entries()) {
+    // An edge shared across paths only needs ranking once.
+    if (isNodeIndex(i) || elementID in edgeFilterState) continue;
+    const edge = getEdgeById(resultSet, elementID);
+    if (!edge) continue;
+    const edgeRank = makeEdgeRank(elementID);
+    updateEdgeRank(edge, edgeFilters, edgeRank);
+    edgeFilterState[elementID] = edgeRank.rank > 0;
+  }
+};
 
 /**
  * Ranks every edge reachable from the given results against the active edge
@@ -461,20 +460,10 @@ function _genEdgeFilterState(resultSet: ResultSet, results: Result[], edgeFilter
 
   for (const result of results) {
     for (const p of result.paths) {
-      const path = typeof p === "string" ? getPathById(resultSet, p) : p;
-      if (!path) continue;
-      for (const [i, elementID] of path.subgraph.entries()) {
-        // An edge shared across paths only needs ranking once.
-        if (isNodeIndex(i) || elementID in edgeFilterState) continue;
-        const edge = getEdgeById(resultSet, elementID);
-        if (!edge) continue;
-        const edgeRank = makeEdgeRank(elementID);
-        updateEdgeRank(edge, edgeFilters, edgeRank);
-        edgeFilterState[elementID] = edgeRank.rank > 0;
-      }
+      const path = _resolvePath(resultSet, p);
+      if (path) _rankPathEdges(resultSet, path, edgeFilters, edgeFilterState);
     }
   }
-
   return edgeFilterState;
 }
 
@@ -496,29 +485,58 @@ export const injectDynamicFilters = (
   originalResults: Result[],
   bookmarkSet: SaveGroup | null): [ResultSet, Result[], Result[]] => {
   if (bookmarkSet === null || bookmarkSet.saves.size === 0) return [summary, formattedResults, originalResults];
-  const tagsAdded = [];
-  for (let i = 0; i < formattedResults.length; i++) {
-    const save = bookmarkSet.saves.get(formattedResults[i].id);
-    if (save) {
-      tagsAdded.push({index: i, tag: FILTERING_CONSTANTS.DYNAMIC_TAG.BOOKMARK});
-      if (!isNotesEmpty(save.notes)) {
-        tagsAdded.push({index: i, tag: FILTERING_CONSTANTS.DYNAMIC_TAG.NOTE});
-      }
-    }
-  }
-  if (tagsAdded.length === 0) return [summary, formattedResults, originalResults];
-  const modifiedSummary = cloneDeep(summary);
-  const modifiedFormattedResults = cloneDeep(formattedResults);
-  const modifiedOriginalResults = cloneDeep(originalResults);
-  for (const tagEntry of tagsAdded) {
-    const tag = tagEntry.tag;
-    const ridx = tagEntry.index;
-    modifiedSummary.data.tags[tag.id] = tag.description;
-    modifiedFormattedResults[ridx].tags[tag.id] = tag;
-    modifiedOriginalResults[ridx].tags[tag.id] = tag;
-  }
-  return [modifiedSummary, modifiedFormattedResults, modifiedOriginalResults];
+
+  const usedTags = new Set<DynamicTag>();
+  const taggedFormatted = _tagSavedResults(formattedResults, bookmarkSet, usedTags);
+  // Outside a rebuild both lists are the same array, which only needs tagging once.
+  const taggedOriginal = originalResults === formattedResults
+    ? taggedFormatted
+    : _tagSavedResults(originalResults, bookmarkSet, usedTags);
+
+  return [_registerDynamicTags(summary, usedTags), taggedFormatted, taggedOriginal];
 }
+
+type DynamicTag = typeof FILTERING_CONSTANTS.DYNAMIC_TAG[keyof typeof FILTERING_CONSTANTS.DYNAMIC_TAG];
+
+/** The bookmark/note tags a result should carry for its save, if it has one. */
+const _getDynamicTagsForResult = (result: Result, bookmarkSet: SaveGroup): DynamicTag[] => {
+  const save = bookmarkSet.saves.get(result.id);
+  if (!save) return [];
+  return isNotesEmpty(save.notes)
+    ? [FILTERING_CONSTANTS.DYNAMIC_TAG.BOOKMARK]
+    : [FILTERING_CONSTANTS.DYNAMIC_TAG.BOOKMARK, FILTERING_CONSTANTS.DYNAMIC_TAG.NOTE];
+};
+
+/**
+ * Adds the bookmark/note tags to the saved results, copying only the results that gain a tag.
+ * Returns the given array untouched when every saved result is already tagged, which is the
+ * common case: this runs on every filter change, but saves change rarely.
+ */
+const _tagSavedResults = (results: Result[], bookmarkSet: SaveGroup, usedTags: Set<DynamicTag>): Result[] => {
+  let tagged: Result[] | null = null;
+  for (let i = 0; i < results.length; i++) {
+    const result = results[i];
+    const dynamicTags = _getDynamicTagsForResult(result, bookmarkSet);
+    if (dynamicTags.length === 0) continue;
+    for (const tag of dynamicTags) usedTags.add(tag);
+    const missing = dynamicTags.filter(tag => result.tags[tag.id] === undefined);
+    if (missing.length === 0) continue;
+    const tags = { ...result.tags };
+    for (const tag of missing) tags[tag.id] = tag;
+    tagged ??= [...results];
+    tagged[i] = { ...result, tags };
+  }
+  return tagged ?? results;
+};
+
+/** Adds the given dynamic tags to the summary's master tag list, copying the summary only if one is missing. */
+const _registerDynamicTags = (summary: ResultSet, usedTags: Set<DynamicTag>): ResultSet => {
+  const missing = [...usedTags].filter(tag => summary.data.tags[tag.id] === undefined);
+  if (missing.length === 0) return summary;
+  const tags = { ...summary.data.tags };
+  for (const tag of missing) tags[tag.id] = tag.description;
+  return { ...summary, data: { ...summary.data, tags } };
+};
 
 /**
  * Generates the initial path filter state object using all paths from the result set.
@@ -635,6 +653,76 @@ function _updatePathFilterState(pathFilterState: {[key: string]: boolean},
   }
 }
 
+/** Groups a result's paths by node sequence; paths sharing a sequence form a compression group. */
+const _groupPathsBySequence = (resultSet: ResultSet, result: Result, pathRanks?: Map<string, PathRank>): Path[][] => {
+  const groups = new Map<string, Path[]>();
+  for (const p of result.paths) {
+    // A ranked path was resolved when its rank was made; reuse it rather than looking it up again.
+    const path = (typeof p === "string" && pathRanks?.get(p)?.path) || _resolvePath(resultSet, p);
+    if (!path?.id) continue;
+    const key = getPathSequenceKey(resultSet, path);
+    if (!key) continue;
+    const group = groups.get(key);
+    if (group) group.push(path);
+    else groups.set(key, [path]);
+  }
+  return [...groups.values()];
+};
+
+/**
+ * Ranks a display row: the paths of one compression group, shown merged as a single row.
+ * A row is credited once for each inclusion filter that any of its members meets, because the
+ * row shows every member's content, including that of members a filter excluded. A row whose
+ * members are all filtered out is hidden, so it takes an excluding rank.
+ */
+const _rankRow = (members: Path[], pathRanks: Map<string, PathRank>, pathFilterState: PathFilterState): number => {
+  const isVisible = members.some((path) => path.id && !pathFilterState[path.id]);
+  if (!isVisible) return FILTERING_CONSTANTS.WEIGHT.HEAVY;
+
+  const matched = new Set<Filter>();
+  for (const path of members) {
+    const pathRank = path.id ? pathRanks.get(path.id) : undefined;
+    for (const filter of pathRank?.matched ?? []) matched.add(filter);
+  }
+  // Subtracting rather than negating keeps an unmatched row at 0 instead of -0.
+  return 0 - matched.size * FILTERING_CONSTANTS.WEIGHT.LIGHT;
+};
+
+/**
+ * Builds the rank of every evaluated path's display row, so the order the ranks imply survives past filtering.
+ * @param {ResultSet} resultSet - The full dataset used for path lookup.
+ * @param {Result[]} results - The results whose paths were ranked.
+ * @param {Map<string, Map<string, PathRank>>} resultPathRanks - A map of result IDs to their path rank structures.
+ * @param {PathFilterState} pathFilterState - The final map of path IDs to their filtered state.
+ * @returns {PathRankState} A map of path IDs to the rank of the row each path is displayed in.
+ */
+function _genPathRankState(
+  resultSet: ResultSet,
+  results: Result[],
+  resultPathRanks: Map<string, Map<string, PathRank>>,
+  pathFilterState: PathFilterState
+): PathRankState {
+  const pathRankState: PathRankState = {};
+  for (const result of results) {
+    const pathRanks = resultPathRanks.get(result.id);
+    if (!pathRanks) continue;
+    for (const members of _groupPathsBySequence(resultSet, result, pathRanks)) {
+      const rank = _rankRow(members, pathRanks, pathFilterState);
+      for (const path of members) {
+        if (path.id) pathRankState[path.id] = rank;
+      }
+    }
+  }
+  return pathRankState;
+}
+
+/** Marks every path in a compression group as filtered out. */
+const _excludeGroup = (members: Path[], pathFilterState: PathFilterState): void => {
+  for (const path of members) {
+    if (path.id) pathFilterState[path.id] = true;
+  }
+};
+
 /**
  * Scaffolding for strict-mode compression-group exclusion propagation.
  *
@@ -667,27 +755,10 @@ function _propagateExclusionAcrossCompressionGroups(
   );
 
   for (const result of results) {
-    const groups = new Map<string, Path[]>();
-    for (const p of result.paths) {
-      const path = typeof p === "string" ? getPathById(resultSet, p) : p;
-      if (!path?.id) continue;
-      const key = getPathSequenceKey(resultSet, path);
-      if (!key) continue;
-      const group = groups.get(key);
-      if (group) group.push(path);
-      else groups.set(key, [path]);
-    }
-
-    for (const members of groups.values()) {
+    for (const members of _groupPathsBySequence(resultSet, result)) {
       if (members.length <= 1) continue;
-      const anyExcluded = members.some((path) =>
-        getExcludingFilter(path, negatedPathFilters, hasAraInclusion) !== null
-      );
-      if (anyExcluded) {
-        for (const path of members) {
-          if (path.id) pathFilterState[path.id] = true;
-        }
-      }
+      const anyExcluded = members.some((path) => getExcludingFilter(path, negatedPathFilters, hasAraInclusion) !== null);
+      if (anyExcluded) _excludeGroup(members, pathFilterState);
     }
   }
 }

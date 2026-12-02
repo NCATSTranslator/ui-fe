@@ -6,8 +6,10 @@ import TrashIcon from '@/assets/icons/buttons/Trash.svg?react';
 import EditIcon from '@/assets/icons/buttons/Edit.svg?react';
 import CanvasIcon from '@/assets/icons/navigation/Canvas.svg?react';
 import OutsideClickHandler from '@/features/Core/components/OutsideClickHandler/OutsideClickHandler';
-import { getTimeRelativeDate } from '@/features/Core/utils/dateHelpers';
 import { getCanvasObjectCountDisplay } from '@/features/Canvas/utils/canvasFunctions';
+import { useCanvasEntityDrop } from '@/features/Canvas/hooks/useCanvasEntityDrop';
+import { DroppableArea } from '@/features/DragAndDrop/components/DroppableArea/DroppableArea';
+import { isResultEntityDragData } from '@/features/DragAndDrop/types/types';
 import type { Canvas } from '@/features/Canvas/types/canvas';
 
 interface CanvasSidebarCardProps {
@@ -22,7 +24,6 @@ interface CanvasSidebarCardProps {
   onDelete: (canvasId: number) => void;
   onRenameValueChange: (value: string) => void;
   onSubmitRename: (e?: FormEvent<HTMLFormElement>) => void;
-  showUpdatedTime?: boolean;
 }
 
 const CanvasSidebarCard: FC<CanvasSidebarCardProps> = ({
@@ -37,9 +38,9 @@ const CanvasSidebarCard: FC<CanvasSidebarCardProps> = ({
   onDelete,
   onRenameValueChange,
   onSubmitRename,
-  showUpdatedTime = false,
 }) => {
-  const updatedTime = getTimeRelativeDate(new Date(canvas.timeUpdated));
+  const handleEntityDrop = useCanvasEntityDrop(canvas);
+
   const options = (
     <>
       <Button handleClick={() => onStartRename(canvas)} iconLeft={<EditIcon />}>Rename</Button>
@@ -53,24 +54,34 @@ const CanvasSidebarCard: FC<CanvasSidebarCardProps> = ({
         if (isRenaming) onSubmitRename();
       }}
     >
-      <SidebarCard
-        className={isActive ? styles.activeCanvas : ''}
-        leftIcon={<CanvasIcon />}
-        title={isRenaming ? renameValue : canvas.label}
-        searchTerm={searchTerm}
-        onClick={() => onSelect(canvas)}
-        bottomLeft={
-          <span className={styles.meta}>
-            {getCanvasObjectCountDisplay(canvas, { singular: 'Object', plural: 'Objects' })}
-          </span>
-        }
-        bottomRight={showUpdatedTime ? <span className={styles.meta}>{updatedTime}</span> : undefined}
-        options={options}
-        isRenaming={isRenaming}
-        onTitleChange={onRenameValueChange}
-        onFormSubmit={onSubmitRename}
-        textInputRef={renameInputRef}
-      />
+      <DroppableArea
+        id={`canvas-card-zone-${canvas.id}`}
+        // No target until the graph is in: a drop would place nodes against an empty canvas.
+        disabled={!canvas.graphLoaded}
+        canAccept={isResultEntityDragData}
+        data={{ type: 'canvas', id: String(canvas.id), onDrop: handleEntityDrop }}
+        indicatorText={`Add to ${canvas.label}`}
+        indicatorClass={styles.dropIndicator}
+        indicateOnlyOnOver
+      >
+        <SidebarCard
+          className={isActive ? styles.activeCanvas : ''}
+          leftIcon={<CanvasIcon />}
+          title={isRenaming ? renameValue : canvas.label}
+          searchTerm={searchTerm}
+          onClick={() => onSelect(canvas)}
+          bottomLeft={
+            <span className={styles.meta}>
+              {getCanvasObjectCountDisplay(canvas, { singular: 'Object', plural: 'Objects' })}
+            </span>
+          }
+          options={options}
+          isRenaming={isRenaming}
+          onTitleChange={onRenameValueChange}
+          onFormSubmit={onSubmitRename}
+          textInputRef={renameInputRef}
+        />
+      </DroppableArea>
     </OutsideClickHandler>
   );
 };

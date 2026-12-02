@@ -6,8 +6,8 @@ import ChevLeft from '@/assets/icons/directional/Chevron/Chevron Left.svg?react'
 import ChevRight from '@/assets/icons/directional/Chevron/Chevron Right.svg?react';
 import Information from '@/assets/icons/status/Alerts/Info.svg?react';
 import { isStringArray } from '@/features/Core/utils/resultHelpers';
-import { getIsPathFiltered, getPathsPerPage, getFormattedPaths } from '@/features/ResultItem/utils/utilities';
-import { PathFilterState, ResultNode, Path, ResultEdge } from '@/features/ResultList/types/results';
+import { getVisiblePaths, getPathsPerPage, getFormattedPaths, NO_PATH_FILTER_STATE } from '@/features/ResultItem/utils/utilities';
+import { PathFilterState, PathRankState, ResultNode, Path, ResultEdge } from '@/features/ResultList/types/results';
 import { Filter } from '@/features/ResultFiltering/types/filters';
 import { createHoverStore, HoverContext } from '@/features/ResultItem/hooks/hoverHooks';
 import { getResultSetById, getPathsByIds } from '@/features/ResultList/slices/resultsSlice';
@@ -28,7 +28,7 @@ export const ResultItemIdContext = createContext<string | undefined>(undefined);
 // Stable defaults for callers that have nothing to filter by, so memoized
 // descendants aren't invalidated by a fresh literal on every render.
 const NO_FILTERS: Filter[] = [];
-const NO_PATH_FILTER_STATE: PathFilterState = {};
+const NO_PATH_RANK_STATE: PathRankState = {};
 
 interface PathViewProps {
   active: boolean;
@@ -41,7 +41,11 @@ interface PathViewProps {
   isLookup?: boolean;
   pathArray: string[] | Path[];
   pathFilterState?: PathFilterState;
+  /** Filter rank per path ID; paths are shown best rank first. */
+  pathRankState?: PathRankState;
   pk: string;
+  /** Applied to the wrapper around the paths, which excludes the pagination and the excluded-paths toggle, so callers can scroll the paths alone. */
+  pathsWrapperClassName?: string;
   resultId?: string;
   selectedEdge?: ResultEdge | null;
   selectedEdgeRef?: RefObject<HTMLElement | null>;
@@ -60,7 +64,9 @@ const PathView: FC<PathViewProps> = ({
   isLookup = false,
   pathArray,
   pathFilterState = NO_PATH_FILTER_STATE,
+  pathRankState = NO_PATH_RANK_STATE,
   pk,
+  pathsWrapperClassName,
   resultId: resultItemId,
   selectedEdge,
   selectedEdgeRef,
@@ -74,7 +80,7 @@ const PathView: FC<PathViewProps> = ({
   const resultSet = useSelector(getResultSetById(pk));
   const paths = useMemo(() => isStringArray(pathArray) ?  getPathsByIds(resultSet, pathArray) : pathArray, [pathArray, resultSet]);
   const pathsPerPage: number = getPathsPerPage(prefs);
-  const formattedPaths = useMemo(() => getFormattedPaths(resultSet, paths, pathFilterState), [paths, pathFilterState, resultSet]);
+  const formattedPaths = useMemo(() => getFormattedPaths(resultSet, paths, pathFilterState, pathRankState), [paths, pathFilterState, pathRankState, resultSet]);
   const [itemOffset, setItemOffset] = useState<number>(0);
   const [currentPage, setCurrentPage] = useState(0);
   const [hoverStore] = useState(createHoverStore);
@@ -97,18 +103,10 @@ const PathView: FC<PathViewProps> = ({
     return map;
   }, [formattedPaths]);
   
-  const { formattedPathsToDisplay, filteredPathCount } = useMemo(() => {
-    let filteredCount = 0;
-    const visible = formattedPaths.filter(path => {
-      const isFiltered = getIsPathFiltered(path, pathFilterState);
-      if (isFiltered) filteredCount++;
-      return !isFiltered;
-    });
-    return {
-      formattedPathsToDisplay: showHiddenPaths ? formattedPaths : visible,
-      filteredPathCount: filteredCount
-    };
-  }, [formattedPaths, pathFilterState, showHiddenPaths]);
+  const { visiblePaths: formattedPathsToDisplay, filteredPathCount } = useMemo(
+    () => getVisiblePaths(formattedPaths, pathFilterState, showHiddenPaths),
+    [formattedPaths, pathFilterState, showHiddenPaths]
+  );
 
   const hasFilteredPaths = filteredPathCount > 0;
   const pageCount = Math.ceil(formattedPathsToDisplay.length / pathsPerPage);
@@ -137,9 +135,6 @@ const PathView: FC<PathViewProps> = ({
 
   return(
     <div className={styles.pathView}>
-      <Tooltip id='paths-label-tooltip'>
-        <span className={styles.inferredLabelTooltip}>Paths are composed of stepwise links for each result's key concepts. Select a path to explore publications and additional resources supporting each relationship.</span>
-      </Tooltip>
       {
         (!inModal && !isLookup) && 
         <div className={styles.header}>
@@ -156,6 +151,7 @@ const PathView: FC<PathViewProps> = ({
         :
         <ResultItemIdContext.Provider value={effectiveResultId}>
         <HoverContext.Provider value={hoverContextValue}>
+          <div className={pathsWrapperClassName}>
             <div className={joinClasses(styles.paths, inModal && styles.inModal)}>
               {
                 displayedPaths.map((path: Path, i: number)=> {
@@ -184,25 +180,27 @@ const PathView: FC<PathViewProps> = ({
                 })
               }
             </div>
-            {
-              Object.keys(activeFilters).length > 0 && hasFilteredPaths && 
-              <Button
-                handleClick={() => { setShowHiddenPaths(prev => !prev); setCurrentPage(0); setItemOffset(0); }}                variant="secondary"
-                small
-                dataTooltipId={`${effectiveResultId}-excluded-paths-toggle`}
-                className={joinClasses(isEven && styles.evenButton)}
-                iconRight={<Information/>}
-                >
-                {showHiddenPaths ? `Hide ${filteredPathCount} Excluded Paths` : `Show ${filteredPathCount} Excluded Paths`}
-                <Tooltip id={`${effectiveResultId}-excluded-paths-toggle`}>
-                  {
-                    showHiddenPaths 
-                    ? <span>Some paths that are a part of this result are excluded from this list due to applied filters. Click to hide these excluded paths.</span>
-                    : <span>Some paths that are a part of this result are excluded from this list due to applied filters. Click to view these excluded paths.</span>
-                  }
-                </Tooltip>
-              </Button>
-            }
+          </div>
+          {
+            Object.keys(activeFilters).length > 0 && hasFilteredPaths && 
+            <Button
+              handleClick={() => { setShowHiddenPaths(prev => !prev); setCurrentPage(0); setItemOffset(0); }}
+              variant="secondary"
+              small
+              dataTooltipId={`${effectiveResultId}-excluded-paths-toggle`}
+              className={joinClasses(isEven && styles.evenButton, styles.excludedPathsToggle )}
+              iconRight={<Information/>}
+              >
+              {showHiddenPaths ? `Hide ${filteredPathCount} Excluded Paths` : `Show ${filteredPathCount} Excluded Paths`}
+              <Tooltip id={`${effectiveResultId}-excluded-paths-toggle`}>
+                {
+                  showHiddenPaths 
+                  ? <span>Some paths that are a part of this result are excluded from this list due to applied filters. Click to hide these excluded paths.</span>
+                  : <span>Some paths that are a part of this result are excluded from this list due to applied filters. Click to view these excluded paths.</span>
+                }
+              </Tooltip>
+            </Button>
+          }
         </HoverContext.Provider>
         </ResultItemIdContext.Provider>
       }

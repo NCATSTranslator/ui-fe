@@ -1,11 +1,15 @@
 import { getPathById } from "@/features/ResultList/slices/resultsSlice";
-import { Path, ResultSet, PathFilterState, EntityTags, ResultNode, ResultEdge } from "@/features/ResultList/types/results.d";
+import { Path, ResultSet, PathFilterState, PathRankState, EntityTags, ResultNode } from "@/features/ResultList/types/results.d";
 import cloneDeep from "lodash/cloneDeep";
 import { isNodeIndex } from "@/features/ResultList/utils/resultsInteractionFunctions";
 import { getPathSequenceKey } from "@/features/Core/utils/resultHelpers";
 import { Filter } from "@/features/ResultFiltering/types/filters";
 import { FILTERING_CONSTANTS, getTagFamily } from "@/features/ResultFiltering/utils/filterFunctions";
 import { Preferences } from "@/features/UserAuth/types/user";
+
+// Stable default for callers with no path filter state, so memoized path lists
+// aren't invalidated by a fresh literal on every render.
+export const NO_PATH_FILTER_STATE: PathFilterState = {};
 
 /**
  * Extracts ARA tag names from a ResultItem's tags object.
@@ -36,50 +40,99 @@ export const getARATagsFromResultTags = (tags: EntityTags): string[] => {
  * Returns an array of edge IDs extracted from a subgraph sequence, which consists of alternating
  * node and edge IDs, always starting and ending with a node ID.
  *
- * @param {string[]} subgraph - An array representing a path subgraph with alternating node and edge IDs.
- * @returns {string[]} - An array containing only the edge IDs from the subgraph.
+ * In a compressed subgraph an edge slot is an array of the IDs compressed into it.
+ *
+ * @param {T[]} subgraph - An array representing a path subgraph with alternating node and edge IDs.
+ * @returns {T[]} - An array containing only the edge slots from the subgraph.
  */
-export const extractEdgeIDsFromSubgraph = (subgraph: string[]): string[] =>
+export const extractEdgeIDsFromSubgraph = <T,>(subgraph: T[]): T[] =>
   subgraph.filter((_, i) => !isNodeIndex(i));
 
 /**
  * Compresses paths and sorts them.
- * Paths are sorted via sortArrayByIndirect (length, filter state).
+ * Paths are sorted via sortArrayByIndirect (filter rank, length, filter state).
  *
  * @param {ResultSet} resultSet - ResultSet Object.
  * @param {(string|Path)[]} paths - An array of paths or path IDs
  * @param {PathFilterState} pathFilterState - The current Path Filter State
+ * @param {PathRankState} [pathRankState] - The current filter rank of each path
  * @returns {Path[]} - The array of properly formatted paths.
  */
-export const getFormattedPaths = (resultSet: ResultSet | null, paths: (string | Path)[] | undefined, pathFilterState: PathFilterState) => {
+export const getFormattedPaths = (resultSet: ResultSet | null, paths: (string | Path)[] | undefined, pathFilterState: PathFilterState, pathRankState?: PathRankState) => {
   if(!paths || !resultSet)
     return [];
 
   const newPaths = getCompressedPaths(resultSet, paths);
 
-  return sortArrayByIndirect(resultSet, newPaths, pathFilterState);
+  return sortArrayByIndirect(resultSet, newPaths, pathFilterState, pathRankState);
+}
+
+/**
+ * Splits a result's formatted paths into those its path list shows. Excluded (filtered) paths
+ * are left out unless they are being shown, and are counted either way.
+ *
+ * @param {Path[]} formattedPaths - The result's paths in display order, see getFormattedPaths.
+ * @param {PathFilterState} pathFilterState - The current Path Filter State
+ * @param {boolean} showHiddenPaths - Whether excluded paths are currently being shown.
+ * @returns The paths to show, in order, and the number of excluded paths.
+ */
+export const getVisiblePaths = (formattedPaths: Path[], pathFilterState: PathFilterState, showHiddenPaths: boolean) => {
+  let filteredPathCount = 0;
+  const unfilteredPaths = formattedPaths.filter(path => {
+    const isFiltered = getIsPathFiltered(path, pathFilterState);
+    if (isFiltered) filteredPathCount++;
+    return !isFiltered;
+  });
+
+  return {
+    visiblePaths: showHiddenPaths ? formattedPaths : unfilteredPaths,
+    filteredPathCount,
+  };
+}
+
+/**
+ * Returns the filter rank of a path; lower ranks meet more of the active filter criteria.
+ * The members of a compressed path are ranked together as one row, so they normally share a rank; if they
+ * differ the best one is used. A path with no recorded rank is unranked (0).
+ *
+ * @param {Path} path - A Path object, possibly compressed.
+ * @param {PathRankState} [pathRankState] - The current filter rank of each path
+ * @returns {number} - The path's rank.
+ */
+export const getPathRank = (path: Path, pathRankState?: PathRankState): number => {
+  if(!pathRankState)
+    return 0;
+  if(path.compressedIDs && path.compressedIDs.length > 0)
+    return Math.min(...path.compressedIDs.map(id => pathRankState[id] ?? 0));
+  return (path.id && pathRankState[path.id]) || 0;
 }
 
 /**
  * Sorts paths for top-level display. Priority order:
- * 1. Shorter subgraph (fewer hops) before longer
- * 2. Non-filtered before filtered
+ * 1. Better filter rank (meets more of the active filter criteria) before worse
+ * 2. Shorter subgraph (fewer hops) before longer
+ * 3. Non-filtered before filtered
  *
  * @param {ResultSet} resultSet - ResultSet Object.
  * @param {Path[]} paths - An array of paths.
  * @param {PathFilterState} [pathFilterState] - Optional filter state for tiebreaking.
+ * @param {PathRankState} [pathRankState] - Optional filter rank of each path; without it only length and filter state apply.
  * @returns {Path[]} - The sorted array of paths.
  */
-export const sortArrayByIndirect = (resultSet: ResultSet | null, paths: Path[], pathFilterState?: PathFilterState) => {
+export const sortArrayByIndirect = (resultSet: ResultSet | null, paths: Path[], pathFilterState?: PathFilterState, pathRankState?: PathRankState) => {
   if(!resultSet)
     return paths;
   return cloneDeep(paths).sort((a, b) => {
+      const rankDiff = getPathRank(a, pathRankState) - getPathRank(b, pathRankState);
+      if(rankDiff !== 0)
+        return rankDiff;
       const lengthDiff = (a.subgraph?.length ?? 0) - (b.subgraph?.length ?? 0);
       if(lengthDiff !== 0)
         return lengthDiff;
       if(pathFilterState) {
-        const aFiltered = (a?.id && pathFilterState[a.id] === true) ? 1 : 0;
-        const bFiltered = (b?.id && pathFilterState[b.id] === true) ? 1 : 0;
+        // A compressed path only counts as filtered when all of its members are.
+        const aFiltered = getIsPathFiltered(a, pathFilterState) ? 1 : 0;
+        const bFiltered = getIsPathFiltered(b, pathFilterState) ? 1 : 0;
         return aFiltered - bFiltered;
       }
       return 0;
@@ -138,6 +191,43 @@ export const getIsPathIdFiltered = (
   return getIsPathFiltered(displayPath, pathFilterState);
 };
 
+/** Merges two tag maps; on a shared key, the second map's tag wins unless both carry the same tag. */
+const mergeTags = (tags1: EntityTags, tags2: EntityTags): EntityTags => {
+  const mergedTags: EntityTags = { ...tags1 };
+  for (const key in tags2) {
+    const tag1 = tags1[key];
+    const tag2 = tags2[key];
+    mergedTags[key] = (tag1 && tag2 && tag1.id === tag2.id) ? tag1 : tag2;
+  }
+  return mergedTags;
+};
+
+/** A subgraph with each edge slot widened to an array, ready to take compressed edges. */
+const toCompressedSubgraph = (subgraph: string[]): (string | string[])[] =>
+  subgraph.map((id, index) => (isNodeIndex(index) ? id : [id]));
+
+/**
+ * Folds a path into the compressed path that shares its node sequence: its edges
+ * join the compressed edge arrays, and its tags, ARAs, and ID are merged in.
+ */
+const mergePathIntoCompressed = (existingPath: Path, path: Path): void => {
+  if (!existingPath.compressedSubgraph)
+    existingPath.compressedSubgraph = toCompressedSubgraph(existingPath.subgraph);
+
+  for (let i = 1; i < path.subgraph.length; i += 2) {
+    const edgeID = path.subgraph[i];
+    const compressedEdgeArray = existingPath.compressedSubgraph[i];
+    if (Array.isArray(compressedEdgeArray) && !compressedEdgeArray.includes(edgeID))
+      compressedEdgeArray.push(edgeID);
+  }
+
+  existingPath.tags = mergeTags(existingPath.tags, path.tags);
+  existingPath.aras = Array.from(new Set([...existingPath.aras, ...path.aras]));
+  existingPath.compressedIDs = Array.from(new Set(
+    [...(existingPath.compressedIDs || []), existingPath.id, path.id].filter((id): id is string => id !== undefined)
+  ));
+};
+
 /**
  * Takes a list of paths/path IDs and compresses them if any paths share the same node
  * sequence (provided by the getPathSequenceKey helper function).
@@ -147,83 +237,21 @@ export const getIsPathIdFiltered = (
  * @returns {Path[]} - The array of compressed paths.
  */
 export const getCompressedPaths = (resultSet: ResultSet, paths: (string | Path)[]): Path[] => {
-  const mergeTags = (tags1: EntityTags, tags2: EntityTags): EntityTags => {
-    const mergedTags: EntityTags = { ...tags1 };
-
-    for (const key in tags2) {
-      const tag1 = tags1[key];
-      const tag2 = tags2[key];
-
-      // If the tag exists in both tags1 and tags2, ensure no duplicates
-      if (tag1 && tag2) {
-        if (tag1.id === tag2.id) {
-          mergedTags[key] = tag1;
-        } else {
-          mergedTags[key] = tag2;
-        }
-      } else {
-        // Add the tag from tags2 if it doesn't exist in tags1
-        mergedTags[key] = tag2;
-      }
-    }
-
-    return mergedTags;
-  };
-
-  // Map to group paths by their node sequences
+  // Paths grouped by their node sequence
   const groupedPaths = new Map<string, Path>();
 
   for (const path of paths) {
     const checkedPath = (typeof path === "string") ? getPathById(resultSet, path) : path;
-    if(!checkedPath)
+    if (!checkedPath)
       continue;
     const pathSequence = getPathSequenceKey(resultSet, checkedPath);
-    if(!pathSequence)
+    if (!pathSequence)
       continue;
+
     const existingPath = groupedPaths.get(pathSequence);
-
-    // check for existing path in groupedPaths
     if (existingPath) {
-      // Create a compressedSubgraph if it doesn't exist yet
-      if (!existingPath.compressedSubgraph) {
-        existingPath.compressedSubgraph = existingPath.subgraph.map((id, index) => {
-          // Convert edge to array
-          if (!isNodeIndex(index))
-            return [id];
-          // Keep node as is
-          return id;
-        }) as (string | string[])[];
-      }
-
-      // Merge subgraphs into compressedSubgraph
-      for (let i = 1; i < checkedPath.subgraph.length; i += 2) {
-        const edgeID = checkedPath.subgraph[i];
-        const compressedEdgeArray = existingPath.compressedSubgraph[i] as string[];
-
-        if (Array.isArray(compressedEdgeArray) && !compressedEdgeArray.includes(edgeID)) {
-          // Add edge to existing array
-          compressedEdgeArray.push(edgeID);
-        }
-      }
-
-      // Merge tags
-      existingPath.tags = mergeTags(existingPath.tags, checkedPath.tags);
-
-      // Merge aras
-      existingPath.aras = Array.from(new Set([...existingPath.aras, ...checkedPath.aras]));
-
-      // Update compressedIDs with all IDs
-      existingPath.compressedIDs = Array.from(
-        new Set(
-          [
-            ...(existingPath.compressedIDs || []),
-            existingPath.id,
-            checkedPath.id
-          ].filter((id): id is string => id !== undefined)
-        )
-      );
+      mergePathIntoCompressed(existingPath, checkedPath);
     } else {
-      // Add the current path to the map
       groupedPaths.set(pathSequence, {
         ...checkedPath,
         // Initially no compressed subgraph
@@ -238,27 +266,38 @@ export const getCompressedPaths = (resultSet: ResultSet, paths: (string | Path)[
   return Array.from(groupedPaths.values());
 }
 
+interface GeneratePathDArgs {
+  /** The index of the path in the graph. */
+  index: number;
+  /** The height of the SVG container. */
+  svgHeight: number;
+  /** The width of the SVG container. */
+  svgWidth: number;
+  /** The height of each edge. */
+  edgeHeight: number;
+  /** Whether the path is entering the graph. */
+  enter: boolean;
+  /** The offset for the curve. */
+  curveOffset?: number;
+  /** The length of the straight segment. */
+  straightSegment?: number;
+}
+
 /**
  * Generates a path data string for a path in a graph visualization.
  *
- * @param {number} index - The index of the path in the graph.
- * @param {number} svgHeight - The height of the SVG container.
- * @param {number} svgWidth - The width of the SVG container.
- * @param {number} edgeHeight - The height of each edge.
- * @param {boolean} enter - Whether the path is entering the graph.
- * @param {number} curveOffset - The offset for the curve.
- * @param {number} straightSegment - The length of the straight segment.
+ * @param {GeneratePathDArgs} args - Path geometry; see GeneratePathDArgs for each field.
  * @returns {string} - The path data string.
  */
-export const generatePathD = (
-  index: number,
-  svgHeight: number,
-  svgWidth: number,
-  edgeHeight: number,
-  enter: boolean,
+export const generatePathD = ({
+  index,
+  svgHeight,
+  svgWidth,
+  edgeHeight,
+  enter,
   curveOffset = 50,
-  straightSegment = 10
-): string => {
+  straightSegment = 10,
+}: GeneratePathDArgs): string => {
   const startX = 0;
   const startY = svgHeight * 0.5;
   const endX = svgWidth;
@@ -362,16 +401,6 @@ export const getNodeDescription = (node: ResultNode) => {
   if(node.descriptions && node.descriptions.length > 0)
     return node.descriptions[0];
   return null;
-}
-
-/**
- * Checks if an edge is an accepted ontology edge.
- *
- * @param {ResultEdge} edge - The edge object.
- * @returns {boolean} - Whether the edge is an accepted ontology edge.
- */
-export const isAcceptedOntologyEdge = (edge: ResultEdge) => {
-  return edge.predicate === "subclass of" || edge.predicate === "superclass of";
 }
 
 /**

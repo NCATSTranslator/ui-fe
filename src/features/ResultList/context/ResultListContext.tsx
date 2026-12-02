@@ -1,9 +1,10 @@
 import { createContext, useContext, FC, ReactNode, RefObject, Dispatch, SetStateAction } from 'react';
-import { PathFilterState, ScoreWeights } from '@/features/ResultList/types/results.d';
+import { PathFilterState, PathRankState, ScoreWeights } from '@/features/ResultList/types/results.d';
 import { Filter } from '@/features/ResultFiltering/types/filters';
 import { SaveGroup } from '@/features/UserAuth/utils/userApi';
 import { QueryType } from '@/features/Query/types/querySubmission';
 import { EvidenceNavigationOptions } from '@/features/Evidence/types/navigation';
+import { BookmarkOperation } from '@/features/ResultItem/utils/bookmarkFunctions';
 
 export interface ResultListContextValue {
   userSaves: SaveGroup | null;
@@ -13,14 +14,14 @@ export interface ResultListContextValue {
   availableFilters: { [key: string]: Filter };
   handleFilter: (filter: Filter) => void;
   handleClearAllFilters: () => void;
+  /** The results that pass the active filters. Iterates in the list's display order, which result stepping relies on. */
   visibleResultIds: Set<string>;
-  bookmarkAddedToast: () => void;
-  bookmarkRemovedToast: () => void;
-  handleBookmarkError: () => void;
+  handleBookmarkError: (operation: BookmarkOperation) => void;
   isLookup: boolean;
   isPathfinder: boolean;
   navigateToEvidenceView: (options: EvidenceNavigationOptions) => void;
   pathFilterState: PathFilterState | null;
+  pathRankState: PathRankState;
   pk: string | null;
   resultId: string | undefined;
   resultsNavigate: (path: string, extraParams?: Record<string, string>) => void;

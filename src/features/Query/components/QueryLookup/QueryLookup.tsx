@@ -10,7 +10,6 @@ import { noop } from '@/features/Core/utils/constants';
 import { withGeneMatchLabel } from '@/features/Query/utils/autocompleteFunctions';
 import AutocompleteInput from '@/features/Query/components/AutocompleteInput/AutocompleteInput';
 import { ProjectRaw } from '@/features/Projects/types/projects';
-import { User } from '@/features/UserAuth/types/user';
 import { BIOLINK_CATEGORIES, getDefaultLookupObjectCategory } from '@/features/Query/utils/biolinkCategories';
 import { getNodeIcon } from '@/features/Core/utils/entityLinks';
 import DividerVert from '@/features/Core/components/DividerVert/DividerVert';
@@ -20,7 +19,6 @@ type QueryLookupProps = {
   selectedProject?: ProjectRaw | null;
   shouldNavigate?: boolean;
   submissionCallback?: () => void;
-  user?: User | null;
   initNodeIdParam?: string | null;
   initNodeLabelParam?: string | null;
   initNodeCategoryParam?: string | null;
@@ -34,12 +32,10 @@ const QueryLookup: FC<QueryLookupProps> = ({
   selectedProject = null,
   shouldNavigate = true,
   submissionCallback = noop,
-  user = null,
   initNodeIdParam = null,
   initNodeLabelParam = null,
   initNodeCategoryParam = null,
 }) => {
-  const disabled = user === null;
   const nameResolverEndpoint = useNameResolverEndpoint();
   const submitRef = useRef<HTMLButtonElement>(null);
   const autocompleteInputRef = useRef<HTMLInputElement>(null);
@@ -139,8 +135,7 @@ const QueryLookup: FC<QueryLookupProps> = ({
                 selectedClassName={styles.selected}
                 autocompleteVisibility={autocompleteVisibility}
                 setAutocompleteVisibility={setAutocompleteVisibility}
-                disabled={disabled}
-                placeholder={user === null ? "Log In to Enter Search Terms" : "Enter Search Term"}
+                placeholder="Enter Search Term"
                 handleSelect={handleAutocompleteSelect}
                 handleSubmit={handleInputSubmit}
                 inputRef={autocompleteInputRef}
@@ -164,7 +159,6 @@ const QueryLookup: FC<QueryLookupProps> = ({
                 type='submit'
                 className={styles.submitButton}
                 iconOnly
-                disabled={disabled}
               >
                 {
                   isLoading

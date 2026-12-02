@@ -583,7 +583,7 @@ const deleteUserData = async (
  * @returns {Promise<SessionStatus>} The session status data.
  * @throws {Error} If the request fails or the response is not ok.
  */
-const fetchSessionStatus = async (method: 'GET' | 'POST', expire?: boolean, update?: boolean): Promise<SessionStatus> => {
+export const fetchSessionStatus = async (method: 'GET' | 'POST', expire?: boolean, update?: boolean): Promise<SessionStatus> => {
   const ENDPOINT = `${API_PATH_PREFIX}/session/status`;
   try {
     let response: Response;
@@ -627,6 +627,22 @@ const fetchSessionStatus = async (method: 'GET' | 'POST', expire?: boolean, upda
   }
 };
 
+// Mirrors the backend's AuthService session status codes: these two are the only ones a request is served as a user under.
+const SESSION_STATUS_TOKEN_EXPIRED = 7;
+const SESSION_STATUS_VALID = 8;
+
+/**
+ * Whether a session status describes a session the backend will still act on as a logged-in user.
+ * An expired token counts: the backend refreshes it on the next request. `user` alone is not enough
+ * to go by, because it is still populated for an expired session.
+ *
+ * @param {SessionStatus} sessionStatus - The session status returned by the session status endpoint.
+ * @returns {boolean} True if the session is valid.
+ */
+export const isSessionStatusValid = (sessionStatus: SessionStatus): boolean =>
+  !!sessionStatus.user
+  && (sessionStatus.status === SESSION_STATUS_VALID || sessionStatus.status === SESSION_STATUS_TOKEN_EXPIRED);
+
 /**
  * Custom hook to fetch session status using the specified method.
  *
@@ -642,8 +658,9 @@ const useSessionStatus = (method: 'GET' | 'POST', expire?: boolean, refresh?: bo
   const dispatch = useDispatch();
 
   useEffect(() => {
+    // An expired session still names its user, so the status decides whether anyone is logged in.
     if(!!sessionStatus) {
-      dispatch(setCurrentUser(sessionStatus.user));
+      dispatch(setCurrentUser(isSessionStatusValid(sessionStatus) ? sessionStatus.user : null));
     }
   }, [sessionStatus, dispatch]);
 

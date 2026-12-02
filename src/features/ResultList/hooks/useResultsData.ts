@@ -1,32 +1,32 @@
-import { useState, useRef, useCallback, useEffect, useMemo, RefObject, Dispatch, SetStateAction } from "react";
+import { useState, useRef, useCallback, RefObject, Dispatch, SetStateAction } from "react";
 import cloneDeep from "lodash/cloneDeep";
 import isEqual from "lodash/isEqual";
 import { setResultSet } from "@/features/ResultList/slices/resultsSlice";
-import { setQueryStatus, QueryLoadingStatus } from "@/features/ResultList/slices/queryStatusSlice";
 import { getEvidenceCounts } from "@/features/Evidence/utils/utilities";
 import { getPathCount } from "@/features/Core/utils/resultHelpers";
 import { generatePathfinderScore, generateScore, recalculateResultSetScores } from "@/features/ResultList/utils/scoring";
-import { useResultsStatusQuery, useResultsDataQuery } from "@/features/ResultList/hooks/resultListHooks";
+import { useResultsPolling } from "@/features/ResultList/hooks/useResultsPolling";
+import { useQuerySeen } from "@/features/ResultList/hooks/useQuerySeen";
+import { useFreshResults } from "@/features/ResultList/hooks/useFreshResults";
+import { useResultsLoadedTracking } from "@/features/ResultList/hooks/useResultsLoadedTracking";
+import { useNodeDescription } from "@/features/ResultList/hooks/useNodeDescription";
+import { useQueryStatusDispatch } from "@/features/ResultList/hooks/useQueryStatusDispatch";
+import { useLatest } from "@/features/Core/hooks/useLatest";
+import { handleResultsError } from "@/features/ResultList/utils/resultsInteractionFunctions";
 import { ResultSet, Result, ARAStatusResponse, ScoreWeights } from "@/features/ResultList/types/results.d";
-import { trackEvent } from "@/features/Analytics/utils/dataLayer";
-import { Filter } from "@/features/ResultFiltering/types/filters";
-import { SaveGroup } from "@/features/UserAuth/utils/userApi";
 import { HandleUpdateResultsFn } from "@/features/ResultList/hooks/useResultFiltering";
 import { AppDispatch } from "@/redux/store";
 
 interface UseResultsDataArgs {
   currentQueryID: string | null;
   currentQuerySid: number | undefined;
+  areUserQueriesLoaded: boolean;
   isPathfinder: boolean;
   presetIsLoading: boolean;
   initialResultSet: ResultSet | null;
   nodeIdParam: string | null;
   dispatch: AppDispatch;
   scoreWeights: ScoreWeights;
-  activeFiltersRef: RefObject<Filter[]>;
-  activeEntityFiltersRef: RefObject<string[]>;
-  currentSortString: RefObject<string>;
-  userSavesRef: RefObject<SaveGroup | null>;
   handleUpdateResultsRef: RefObject<HandleUpdateResultsFn | null>;
 }
 
@@ -41,12 +41,13 @@ interface UseResultsDataReturn {
   isError: boolean;
   setIsError: Dispatch<SetStateAction<boolean>>;
   arsStatus: ARAStatusResponse | null;
-  setArsStatus: Dispatch<SetStateAction<ARAStatusResponse | null>>;
   resultStatus: ResultStatusString;
   setResultStatus: Dispatch<SetStateAction<ResultStatusString>>;
   setFreshRawResults: Dispatch<SetStateAction<ResultSet | null>>;
   nodeDescription: string;
   setNodeDescription: Dispatch<SetStateAction<string>>;
+  /** The query the current formattedResults were built for; null until a result set has been processed. */
+  resultsQueryID: string | null;
   // Derived
   hasFreshResults: boolean;
   resultsComplete: boolean;
@@ -54,16 +55,14 @@ interface UseResultsDataReturn {
   rawResults: RefObject<ResultSet | null>;
   originalResults: RefObject<Result[]>;
   prevRawResults: RefObject<ResultSet | null>;
-  numberOfStatusChecks: RefObject<number>;
   firstLoad: RefObject<boolean>;
   // Fetching state (lifted from refs to ensure re-renders)
   isFetchingARAStatus: boolean | null;
-  setIsFetchingARAStatus: Dispatch<SetStateAction<boolean | null>>;
   isFetchingResults: boolean;
-  setIsFetchingResults: Dispatch<SetStateAction<boolean>>;
   // Callbacks
   recalculateScores: (newWeights: ScoreWeights) => void;
   handleResultsRefresh: () => void;
+  resetResultsData: () => void;
 }
 
 /**
@@ -90,80 +89,72 @@ const prepareResultSet = (resultSet: ResultSet, scoreWeights: ScoreWeights, isPa
   return newResultSet;
 };
 
+// Composition root for result-list data: owns the result state and composes the
+// polling, seen-tracking, analytics, and status hooks. Splitting it further would
+// only relocate the wiring into ResultList.
+// eslint-disable-next-line max-lines-per-function, max-statements
 const useResultsData = ({
   currentQueryID,
   currentQuerySid,
+  areUserQueriesLoaded,
   isPathfinder,
   presetIsLoading,
   initialResultSet,
   nodeIdParam,
   dispatch,
   scoreWeights,
-  activeFiltersRef,
-  activeEntityFiltersRef,
-  currentSortString,
-  userSavesRef,
   handleUpdateResultsRef,
 }: UseResultsDataArgs): UseResultsDataReturn => {
-
   // State
   const [isError, setIsError] = useState(false);
   const [isLoading, setIsLoading] = useState(presetIsLoading);
-  const [arsStatus, setArsStatus] = useState<ARAStatusResponse | null>(null);
   const [resultStatus, setResultStatus] = useState<ResultStatusString>("unknown");
-  const [freshRawResults, setFreshRawResults] = useState<ResultSet | null>(null);
   const [formattedResults, setFormattedResults] = useState<Result[]>([]);
-  const [nodeDescription, setNodeDescription] = useState("");
+  const [resultsQueryID, setResultsQueryID] = useState<string | null>(null);
 
   // Refs
   const rawResults = useRef<ResultSet | null>(initialResultSet);
   const originalResults = useRef<Result[]>([]);
   const prevRawResults = useRef<ResultSet | null>(initialResultSet);
-  const numberOfStatusChecks = useRef(0);
   const firstLoad = useRef(true);
-  // results_loaded is a once-per-query event. The ARS streams partial result
-  // sets, so handleNewResults runs repeatedly for a single query; this tracks
-  // which query ID has already reported and when its wait started.
-  const resultsLoadedTrackedFor = useRef<string | null>(null);
-  const resultsWaitStartedAt = useRef<number>(Date.now());
 
-  // Fetching state (lifted from refs so updates trigger re-renders for sidebar/status)
-  const [isFetchingARAStatus, setIsFetchingARAStatus] = useState<boolean | null>(presetIsLoading ? true : null);
-  const [isFetchingResults, setIsFetchingResults] = useState(false);
+  // Latest values for the stable callbacks below
+  const formattedResultsRef = useLatest(formattedResults);
+  const scoreWeightsRef = useLatest(scoreWeights);
+  const isPathfinderRef = useLatest(isPathfinder);
 
-  // Refs for values read inside handleNewResults to keep the callback stable
-  const isFetchingARAStatusRef = useRef(isFetchingARAStatus);
-  isFetchingARAStatusRef.current = isFetchingARAStatus;
-  const scoreWeightsRef = useRef(scoreWeights);
-  scoreWeightsRef.current = scoreWeights;
-  const isPathfinderRef = useRef(isPathfinder);
-  isPathfinderRef.current = isPathfinder;
+  // --- Fetch pipeline ---
 
-  // Restart the results_loaded clock whenever a different query is opened, so
-  // load_ms measures this query's wait rather than time since the tab opened.
-  useEffect(() => {
-    resultsWaitStartedAt.current = Date.now();
-  }, [currentQueryID]);
+  // handleNewResults is declared below; the pipeline reaches it through this ref
+  const handleNewResultsRef = useRef<(resultSet: ResultSet) => void>(() => {});
+  const { freshRawResults, hasFreshResults, setFreshRawResults, receiveResults, handleResultsRefresh } =
+    useFreshResults(formattedResultsRef, handleNewResultsRef);
+  const markQuerySeen = useQuerySeen(currentQueryID, currentQuerySid, areUserQueriesLoaded);
 
-  // Derived
-  const hasFreshResults = useMemo(() => freshRawResults !== null, [freshRawResults]);
+  const handleResultsResponse = useCallback((data: ResultSet) => {
+    receiveResults(data);
+    markQuerySeen();
+  }, [receiveResults, markQuerySeen]);
+
+  // A failed fetch is only an error state if there is nothing on screen yet
+  const handlePollingError = useCallback(() => {
+    if (formattedResultsRef.current.length <= 0)
+      handleResultsError(true, setIsError, setIsLoading);
+  }, [formattedResultsRef]);
+
+  const {
+    arsStatus,
+    isFetchingARAStatus, isFetchingARAStatusRef,
+    isFetchingResults,
+    resetPolling,
+  } = useResultsPolling({ currentQueryID, presetIsLoading, onResults: handleResultsResponse, onError: handlePollingError });
+
   const resultsComplete = !isError && freshRawResults === null && !isFetchingARAStatus && !isFetchingResults;
+  const reportResultsLoaded = useResultsLoadedTracking(currentQueryID, isPathfinderRef, isFetchingARAStatusRef);
+  const [nodeDescription, setNodeDescription] = useNodeDescription(rawResults, nodeIdParam, formattedResults);
+  useQueryStatusDispatch(dispatch, currentQueryID, { isLoading, isError, araCount: arsStatus?.data?.aras?.length ?? 0, resultStatus });
 
   // --- Callbacks ---
-
-  // results_loaded fires once per query, on the first result set that either has
-  // results or arrives after the ARS has finished.
-  const reportResultsLoaded = useCallback((resultSet: ResultSet, resultCount: number) => {
-    const settled = resultCount > 0 || !isFetchingARAStatusRef.current;
-    if (!settled || resultsLoadedTrackedFor.current === currentQueryID) return;
-    resultsLoadedTrackedFor.current = currentQueryID;
-    trackEvent('results_loaded', {
-      query_type: isPathfinderRef.current ? 'pathfinder' : 'single',
-      query_status: resultSet.status,
-      result_count: resultCount,
-      load_ms: Date.now() - resultsWaitStartedAt.current,
-    });
-  }, [currentQueryID]);
 
   const handleNewResults = useCallback((resultSet: ResultSet) => {
     setResultStatus(resultSet.status);
@@ -180,14 +171,14 @@ const useResultsData = ({
     const newResultSet = prepareResultSet(resultSet, scoreWeightsRef.current, currentIsPathfinder);
     prevRawResults.current = newResultSet;
 
+    // A usable result set clears any error left by an earlier failed fetch
+    setIsError(false);
     dispatch(setResultSet({ pk: currentQueryID || "", resultSet: newResultSet }));
 
     if (!handleUpdateResultsRef.current) return;
 
-    const newFormattedResults = handleUpdateResultsRef.current(
-      activeFiltersRef.current, activeEntityFiltersRef.current, newResultSet,
-      [], false, currentSortString.current, currentIsPathfinder, userSavesRef.current
-    );
+    const newFormattedResults = handleUpdateResultsRef.current({ mode: 'rebuild', summary: newResultSet });
+    setResultsQueryID(currentQueryID);
 
     // If the result set has results, set the loading state to false
     if (newFormattedResults.length > 0)
@@ -198,7 +189,8 @@ const useResultsData = ({
       setIsLoading(false);
 
     reportResultsLoaded(newResultSet, newFormattedResults.length);
-  }, [dispatch, currentQueryID, activeFiltersRef, activeEntityFiltersRef, currentSortString, userSavesRef, handleUpdateResultsRef, reportResultsLoaded]);
+  }, [dispatch, currentQueryID, handleUpdateResultsRef, reportResultsLoaded, isFetchingARAStatusRef, isPathfinderRef, scoreWeightsRef]);
+  handleNewResultsRef.current = handleNewResults;
 
   const recalculateScores = useCallback((newWeights: ScoreWeights) => {
     if (!rawResults.current || !rawResults.current.data?.results?.length) return;
@@ -209,83 +201,25 @@ const useResultsData = ({
 
     if (!handleUpdateResultsRef.current) return;
 
-    handleUpdateResultsRef.current(
-      activeFiltersRef.current,
-      activeEntityFiltersRef.current,
-      resultSetData,
-      [],
-      false,
-      currentSortString.current,
-      currentIsPathfinder,
-      userSavesRef.current
-    );
-  }, [activeFiltersRef, activeEntityFiltersRef, currentSortString, userSavesRef, handleUpdateResultsRef]);
+    handleUpdateResultsRef.current({ mode: 'rebuild', summary: resultSetData });
+  }, [handleUpdateResultsRef, isPathfinderRef]);
 
-  const handleResultsRefresh = useCallback(() => {
-    if (!!freshRawResults)
-      handleNewResults(freshRawResults);
+  // Clears everything this hook owns so a different query starts from a blank slate.
+  const resetResultsData = useCallback(() => {
+    setIsLoading(true);
+    setIsError(false);
+    setFormattedResults([]);
+    setResultsQueryID(null);
     setFreshRawResults(null);
-  }, [freshRawResults, handleNewResults]);
-
-  // Dispatch loading status to Redux for sub-views (flattened to primitives)
-  const araCount = arsStatus?.data?.aras?.length ?? 0;
-  const prevStatusRef = useRef<QueryLoadingStatus | null>(null);
-  useEffect(() => {
-    if (!currentQueryID)
-      return;
-    const next: QueryLoadingStatus = { isLoading, isError, araCount, resultStatus };
-    const prev = prevStatusRef.current;
-    // If the previous status is the same as the next status, don't dispatch
-    if (prev && isEqual(prev, next))
-      return;
-    prevStatusRef.current = next;
-    dispatch(setQueryStatus({ pk: currentQueryID, status: next }));
-  }, [dispatch, currentQueryID, isLoading, isError, araCount, resultStatus]);
-
-  // --- React Query calls ---
-
-  useResultsStatusQuery(
-    currentQueryID,
-    isFetchingARAStatus,
-    setIsFetchingARAStatus,
-    isFetchingARAStatusRef,
-    numberOfStatusChecks,
-    formattedResults,
-    setIsError,
-    setIsLoading,
-    isFetchingResults,
-    setIsFetchingResults,
-    arsStatus,
-    setArsStatus
-  );
-
-  useResultsDataQuery(
-    currentQueryID,
-    isFetchingResults,
-    formattedResults,
-    setFreshRawResults,
-    handleNewResults,
-    numberOfStatusChecks,
-    isFetchingARAStatus,
-    setIsFetchingARAStatus,
-    setIsError,
-    setIsLoading,
-    setIsFetchingResults,
-    currentQuerySid
-  );
-
-  // Node description effect
-  useEffect(() => {
-    if (!nodeIdParam)
-      return;
-
-    let node = rawResults.current?.data?.nodes[nodeIdParam];
-    if (rawResults.current && node) {
-      if (node.descriptions.length > 0) {
-        setNodeDescription(node.descriptions[0].replaceAll('"', ''));
-      }
-    }
-  }, [formattedResults, nodeIdParam]);
+    rawResults.current = null;
+    prevRawResults.current = null;
+    originalResults.current = [];
+    resetPolling();
+    setResultStatus("unknown");
+    // Re-arm the shared-result modal for the new query
+    firstLoad.current = true;
+    setNodeDescription("");
+  }, [resetPolling, setFreshRawResults, setNodeDescription]);
 
   return {
     formattedResults,
@@ -295,25 +229,23 @@ const useResultsData = ({
     isError,
     setIsError,
     arsStatus,
-    setArsStatus,
     resultStatus,
     setResultStatus,
     setFreshRawResults,
     nodeDescription,
     setNodeDescription,
+    resultsQueryID,
     hasFreshResults,
     resultsComplete,
     rawResults,
     originalResults,
     prevRawResults,
     isFetchingARAStatus,
-    setIsFetchingARAStatus,
     isFetchingResults,
-    setIsFetchingResults,
-    numberOfStatusChecks,
     firstLoad,
     recalculateScores,
     handleResultsRefresh,
+    resetResultsData,
   };
 };
 

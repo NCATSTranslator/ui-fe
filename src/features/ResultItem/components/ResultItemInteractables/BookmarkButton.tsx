@@ -1,12 +1,13 @@
 import { FC } from "react";
-import { Link } from 'react-router-dom';
 import Bookmark from "@/assets/icons/navigation/Bookmark/Bookmark.svg?react";
 import BookmarkFilled from "@/assets/icons/navigation/Bookmark/Filled Bookmark.svg?react";
 import Tooltip from '@/features/Core/components/Tooltip/Tooltip';
 import Button from "@/features/Core/components/Button/Button";
+import LoginPrompt from "@/features/ResultItem/components/ResultItemInteractables/LoginPrompt";
 import styles from './ResultItemInteractables.module.scss';
 
 interface BookmarkButtonProps {
+  /** Bookmarking needs a signed-in user; without one the button explains why instead of acting. */
   hasUser: boolean;
   isPathfinder: boolean;
   isBookmarked: boolean;
@@ -21,12 +22,19 @@ const BookmarkButton: FC<BookmarkButtonProps> = ({
   onBookmarkClick,
   nameStringNoApostrophes
 }) => {
-  if (!hasUser || isPathfinder) return null;
+  if (isPathfinder) return null;
+
+  const loggedInTooltip = isBookmarked
+    ? <>Remove this bookmark.</>
+    : <>Bookmark this result to review it later.</>;
+  const tooltipContent = hasUser ? loggedInTooltip : <LoginPrompt action="bookmark this result" />;
 
   return (
-    <Button 
-      className={`${styles.icon} ${styles.bookmarkIcon} ${isBookmarked ? styles.filled : ''}`}
-      handleClick={onBookmarkClick}
+    // aria-disabled rather than disabled, so the tooltip can still explain why.
+    <Button
+      className={`${styles.icon} ${styles.bookmarkIcon} ${hasUser && isBookmarked ? styles.filled : ''}`}
+      handleClick={hasUser ? onBookmarkClick : undefined}
+      aria-disabled={!hasUser}
       dataTooltipId={`bookmark-tooltip-${nameStringNoApostrophes}`}
       variant="secondary"
       small
@@ -41,13 +49,7 @@ const BookmarkButton: FC<BookmarkButtonProps> = ({
         aria-describedby={`bookmark-tooltip-${nameStringNoApostrophes}`} 
       />
       <Tooltip id={`bookmark-tooltip-${nameStringNoApostrophes}`}>
-        <span className={styles.tooltip}>
-          {isBookmarked ? (
-            <>Remove this bookmark.</>
-          ) : (
-            <>Bookmark this result to review it later in your <Link to="/projects" target='_blank'>Projects</Link>.</>
-          )}
-        </span>
+        <span className={styles.tooltip}>{tooltipContent}</span>
       </Tooltip>
       <span className={styles.label}>Bookmark</span>
     </Button>

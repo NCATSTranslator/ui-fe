@@ -1,16 +1,11 @@
 import { Dispatch, SetStateAction, useEffect, useState, RefObject, useRef } from "react";
 import { useQuery } from '@tanstack/react-query';
-import { API_PATH_PREFIX, useUser } from "@/features/UserAuth/utils/userApi";
+import { API_PATH_PREFIX } from "@/features/UserAuth/utils/userApi";
 import { fetchWithErrorHandling } from "@/features/Core/utils/web";
-import { handleResultsError } from "@/features/ResultList/utils/resultsInteractionFunctions";
-import { ARAStatusResponse, Result, ResultSet } from "@/features/ResultList/types/results.d";
+import { ARAStatusResponse, ResultSet } from "@/features/ResultList/types/results.d";
 import { queryStatusResultsCompleteToast } from "@/features/Core/utils/toastMessages";
-import { useUpdateQueryLastSeen, useCopyQuery } from "@/features/Projects/hooks/customHooks";
 
-
-// Constants
-const STATUS_CHECK_TIMEOUT = 120; // 20 minutes (120 * 10 second intervals)
-const REFETCH_INTERVAL = 10000; // 10 seconds
+import { REFETCH_INTERVAL } from "@/features/ResultList/utils/pollingConfig";
 
 /**
  * Returns the current New Results Available disclaimer status and a setter
@@ -46,277 +41,47 @@ export const useNewResultsDisclaimerApproved = (
   return [isNewResultsDisclaimerApproved, setAndPersistNewResultsDisclaimerApproved];
 };
 
-/**
- * Helper function to check if new ARAs have returned data
- */
-const hasNewARAs = (currentARAs: string[], previousARAs: string[]): boolean => {
-  return currentARAs.length > previousARAs.length;
-};
+const JSON_GET = { method: 'GET', headers: { 'Content-Type': 'application/json' } };
+
+// Both queries below are driven by useResultsPolling toggling `enabled`. Every
+// enable must hit the network and a query switch must never replay a cached
+// response, hence staleTime/gcTime 0 regardless of the client defaults.
+const POLLED_QUERY_OPTIONS = { refetchOnWindowFocus: false, retry: false, staleTime: 0, gcTime: 0 } as const;
 
 /**
- * Helper function to check if status polling should stop
+ * Polls the ARA status endpoint for a query while enabled.
+ * Response handling lives in useResultsPolling.
  */
-const shouldStopStatusPolling = (status: string, statusCheckCount: number): boolean => {
-  return status === 'complete' || statusCheckCount >= STATUS_CHECK_TIMEOUT;
-};
-
-/**
- * Helper function to handle error cases
- */
-const handleStatusError = (
-  error: unknown,
-  formattedResults: Result[],
-  setIsError: (value: boolean) => void,
-  setIsLoading: (value: boolean) => void,
-  setIsFetchingARAStatus: Dispatch<SetStateAction<boolean | null>>
-): void => {
-  if (formattedResults.length <= 0) {
-    handleResultsError(true, setIsError, setIsLoading);
-  }
-  setIsFetchingARAStatus(null);
-  console.error('ARA Status Error:', error);
-};
-
-/**
- * Custom hook for fetching ARA status using React Query
- * 
- * @param currentQueryID - The current query ID
- * @param isFetchingARAStatus - Whether ARA status is being fetched
- * @param setIsFetchingARAStatus - Setter for ARA status fetching state
- * @param numberOfStatusChecks - Ref to track number of status checks
- * @param formattedResults - Array of formatted results
- * @param setIsError - Function to set error state
- * @param setIsLoading - Function to set loading state
- * @param isFetchingResults - Whether results are being fetched
- * @param setIsFetchingResults - Setter for results fetching state
- * @param arsStatus - ARA status response
- * @param setArsStatus - Function to set query status
- */
-export const useResultsStatusQuery = (
-  currentQueryID: string | null,
-  isFetchingARAStatus: boolean | null,
-  setIsFetchingARAStatus: Dispatch<SetStateAction<boolean | null>>,
-  isFetchingARAStatusRef: RefObject<boolean | null>,
-  numberOfStatusChecks: RefObject<number>,
-  formattedResults: Result[],
-  setIsError: (value: boolean) => void,
-  setIsLoading: (value: boolean) => void,
-  isFetchingResults: boolean,
-  setIsFetchingResults: Dispatch<SetStateAction<boolean>>,
-  arsStatus: ARAStatusResponse | null,
-  setArsStatus: (value: ARAStatusResponse) => void
-) => {
-  // Polling side-effect query: refs/setters are intentionally excluded from queryKey
-  return useQuery({
+export const useResultsStatusQuery = (currentQueryID: string | null, enabled: boolean) =>
+  useQuery({
     queryKey: ['resultsStatus', currentQueryID],
-    queryFn: async (): Promise<void> => {
-      if (!currentQueryID) {
-        console.log("No query ID provided, skipping status fetch");
-        return;
-      }
-
+    queryFn: () => {
       console.log("Fetching current ARA status...");
-
-      try {
-        const data = await fetchWithErrorHandling<ARAStatusResponse>(
-          () => fetch(`${API_PATH_PREFIX}/query/${currentQueryID}/status`, {
-            method: 'GET',
-            headers: { 'Content-Type': 'application/json' },
-          })
-        );
-
-        // Increment status check counter
-        numberOfStatusChecks.current++;
-        console.log("ARA status:", data);
-
-        // Check if new ARAs have returned data
-        const hasNewARAData = hasNewARAs(data.data.aras, arsStatus?.data.aras || []);
-        
-        if (hasNewARAData) {
-          console.log(`Old ARAs: ${arsStatus?.data.aras}, New ARAs: ${data.data.aras}`);
-          setIsFetchingResults(true);
-        } else {
-          console.log(`No new ARAs have returned data. Current status is: '${data.status}'`);
-        }
-
-        // Check if status polling should stop
-        if (shouldStopStatusPolling(data.status, numberOfStatusChecks.current)) {
-          console.log(`Stopping ARA status polling. Status: ${data.status}, Checks: ${numberOfStatusChecks.current}`);
-          isFetchingARAStatusRef.current = false;
-          setIsFetchingARAStatus(false);
-          setIsFetchingResults(true);
-        }
-
-        // Set ars status
-        setArsStatus(data);
-      } catch (error) {
-        handleStatusError(error, formattedResults, setIsError, setIsLoading, setIsFetchingARAStatus);
-      }
+      return fetchWithErrorHandling<ARAStatusResponse>(
+        () => fetch(`${API_PATH_PREFIX}/query/${currentQueryID}/status`, JSON_GET)
+      );
     },
+    enabled: enabled && !!currentQueryID,
     refetchInterval: REFETCH_INTERVAL,
-    enabled: isFetchingARAStatus === null ? false : isFetchingARAStatus,
-    refetchOnWindowFocus: false,
-    retry: false,
+    ...POLLED_QUERY_OPTIONS,
   });
-};  
 
 /**
- * Helper function to determine how to handle new results data
+ * Fetches a query's result set once each time it is enabled.
+ * Response handling lives in useResultsPolling.
  */
-const shouldSetFreshResults = (formattedResults: Result[]): boolean => {
-  return formattedResults.length > 0;
-};
-
-/**
- * Helper function to check if ARA status polling should resume
- */
-const shouldResumeStatusPolling = (status: string, statusCheckCount: number): boolean => {
-  return status === 'running' && statusCheckCount < STATUS_CHECK_TIMEOUT;
-};
-
-/**
- * Helper function to handle results data processing
- */
-const processResultsData = (
-  data: ResultSet,
-  formattedResults: Result[],
-  setFreshRawResults: (results: ResultSet | null) => void,
-  handleNewResults: (resultSet: ResultSet) => void,
-  numberOfStatusChecks: RefObject<number>,
-  setIsFetchingARAStatus: Dispatch<SetStateAction<boolean | null>>,
-  setIsFetchingResults: Dispatch<SetStateAction<boolean>>,
-  updateQueryLastSeen: () => void
-): void => {
-  console.log('New results:', data);
-  
-  // If we've already gotten results before, set freshRawResults instead to
-  // prevent original results from being overwritten
-  if (shouldSetFreshResults(formattedResults)) {
-    setFreshRawResults(data);
-  } else {
-    handleNewResults(data);
-  }
-
-  // The ARS can rarely report that it is done in the status check when it is not done
-  if (shouldResumeStatusPolling(data.status, numberOfStatusChecks.current)) {
-    setIsFetchingARAStatus(true);
-  }
-
-  setIsFetchingResults(false);
-
-  // call out to queries/touch endpoint to update the query last_seen timestamp
-  updateQueryLastSeen();
-};
-
-/**
- * Helper function to handle results data errors
- */
-interface ResultsDataErrorContext {
-  formattedResults: Result[];
-  setIsFetchingARAStatus: Dispatch<SetStateAction<boolean | null>>;
-  setIsFetchingResults: Dispatch<SetStateAction<boolean>>;
-  setIsError: (value: boolean) => void;
-  setIsLoading: (value: boolean) => void;
-}
-
-const handleResultsDataError = (error: unknown, context: ResultsDataErrorContext): void => {
-  const { formattedResults, setIsFetchingARAStatus, setIsFetchingResults, setIsError, setIsLoading } = context;
-  console.error('Results Data Error:', error);
-  setIsFetchingARAStatus(false);
-  setIsFetchingResults(false);
-  
-  if (formattedResults.length <= 0) {
-    handleResultsError(true, setIsError, setIsLoading);
-  }
-};
-
-/**
- * Custom hook for fetching results data using React Query
- * 
- * @param currentQueryID - The current query ID
- * @param isFetchingResults - Whether results are being fetched
- * @param formattedResults - Array of formatted results
- * @param setFreshRawResults - Function to set fresh raw results
- * @param handleNewResults - Function to handle new results
- * @param numberOfStatusChecks - Ref to track number of status checks
- * @param isFetchingARAStatus - Whether ARA status is being fetched (unused in queryFn but for enabled)
- * @param setIsFetchingARAStatus - Setter for ARA status fetching state
- * @param setIsError - Function to set error state
- * @param setIsLoading - Function to set loading state
- * @param setIsFetchingResults - Setter for results fetching state
- */
-export const useResultsDataQuery = (
-  currentQueryID: string | null,
-  isFetchingResults: boolean,
-  formattedResults: Result[],
-  setFreshRawResults: (results: ResultSet | null) => void,
-  handleNewResults: (resultSet: ResultSet) => void,
-  numberOfStatusChecks: RefObject<number>,
-  isFetchingARAStatus: boolean | null,
-  setIsFetchingARAStatus: Dispatch<SetStateAction<boolean | null>>,
-  setIsError: (value: boolean) => void,
-  setIsLoading: (value: boolean) => void,
-  setIsFetchingResults: Dispatch<SetStateAction<boolean>>,
-  sid?: number
-) => {
-  const [user] = useUser();
-  const { mutate: touchQueryLastSeen } = useUpdateQueryLastSeen(sid);
-  const { mutate: copyQueryMutate } = useCopyQuery();
-
-  const handleQuerySeen = () => {
-    // if user isn't logged in, don't do anything
-    if (!user)
-      return;
-    if (sid !== undefined)
-      touchQueryLastSeen();
-    else if (currentQueryID)
-      copyQueryMutate(currentQueryID);
-  };
-
-  // Polling side-effect query: refs/setters/callbacks are intentionally excluded from queryKey
-  return useQuery({
+export const useResultsDataQuery = (currentQueryID: string | null, enabled: boolean) =>
+  useQuery({
     queryKey: ['resultsData', currentQueryID],
-    queryFn: async (): Promise<void> => {
-      if (!currentQueryID) {
-        console.log("No query ID provided, skipping results fetch");
-        return;
-      }
-
+    queryFn: () => {
       console.log("Fetching new results...");
-
-      try {
-        const data = await fetchWithErrorHandling<ResultSet>(
-          () => fetch(`${API_PATH_PREFIX}/query/${currentQueryID}/result`, {
-            method: 'GET',
-            headers: { 'Content-Type': 'application/json' },
-          })
-        );
-
-        processResultsData(
-          data,
-          formattedResults,
-          setFreshRawResults,
-          handleNewResults,
-          numberOfStatusChecks,
-          setIsFetchingARAStatus,
-          setIsFetchingResults,
-          handleQuerySeen
-        );
-      } catch (error) {
-        handleResultsDataError(error, {
-          formattedResults,
-          setIsFetchingARAStatus,
-          setIsFetchingResults,
-          setIsError,
-          setIsLoading,
-        });
-      }
+      return fetchWithErrorHandling<ResultSet>(
+        () => fetch(`${API_PATH_PREFIX}/query/${currentQueryID}/result`, JSON_GET)
+      );
     },
-    enabled: isFetchingResults,
-    refetchOnWindowFocus: false,
-    retry: false,
+    enabled: enabled && !!currentQueryID,
+    ...POLLED_QUERY_OPTIONS,
   });
-};
 
 /**
  * Hook to show the results complete toast
@@ -338,36 +103,15 @@ export const useResultsCompleteToast = (arsStatus: ARAStatusResponse | null, isF
  * Configuration for the useQueryChangeReset hook
  */
 export interface QueryChangeResetConfig {
-  // Current state
   currentQueryID: string | null;
-  itemsPerPageRef: RefObject<number>;
-
-  // Refs to reset
   prevQueryID: RefObject<string | null>;
-  rawResults: RefObject<ResultSet | null>;
-  prevRawResults: RefObject<ResultSet | null>;
-  originalResults: RefObject<Result[]>;
-  numberOfStatusChecks: RefObject<number>;
-  currentPage: RefObject<number>;
-  firstLoad: RefObject<boolean>;
-  // Setters for fetching state
-  setIsFetchingARAStatus: Dispatch<SetStateAction<boolean | null>>;
-  setIsFetchingResults: Dispatch<SetStateAction<boolean>>;
-
-  // State setters
-  setIsLoading: Dispatch<SetStateAction<boolean>>;
-  setIsError: Dispatch<SetStateAction<boolean>>;
-  setFormattedResults: Dispatch<SetStateAction<Result[]>>;
-  setFreshRawResults: Dispatch<SetStateAction<ResultSet | null>>;
+  // Each owning hook resets its own state
+  resetResultsData: () => void;
   resetFilters: () => void;
-  setArsStatus: Dispatch<SetStateAction<ARAStatusResponse | null>>;
-  setResultStatus: Dispatch<SetStateAction<"error" | "running" | "success" | "unknown">>;
-  setItemOffset: Dispatch<SetStateAction<number>>;
-  setEndResultIndex: Dispatch<SetStateAction<number>>;
+  resetPagination: () => void;
   closeNotesModal: () => void;
   resetShareState: () => void;
   resetBookmarks: () => void;
-  setNodeDescription: Dispatch<SetStateAction<string>>;
 }
 
 /**
@@ -375,34 +119,18 @@ export interface QueryChangeResetConfig {
  * This ensures that when a user navigates to a new query via URL change, all state is properly
  * reset and new data is fetched.
  * 
- * @param config - Configuration object containing all refs and setters to reset
+ * @param config - The current query ID plus each owning hook's reset callback
  */
 export const useQueryChangeReset = (config: QueryChangeResetConfig): void => {
   const {
     currentQueryID,
-    itemsPerPageRef,
     prevQueryID,
-    rawResults,
-    prevRawResults,
-    originalResults,
-    numberOfStatusChecks,
-    currentPage,
-    firstLoad,
-    setIsFetchingARAStatus,
-    setIsFetchingResults,
-    setIsLoading,
-    setIsError,
-    setFormattedResults,
-    setFreshRawResults,
+    resetResultsData,
     resetFilters,
-    setArsStatus,
-    setResultStatus,
-    setItemOffset,
-    setEndResultIndex,
+    resetPagination,
     closeNotesModal,
     resetShareState,
     resetBookmarks,
-    setNodeDescription,
   } = config;
 
   useEffect(() => {
@@ -410,53 +138,13 @@ export const useQueryChangeReset = (config: QueryChangeResetConfig): void => {
     if (prevQueryID.current === currentQueryID) {
       return;
     }
-    
-    // Update the previous query ID ref
     prevQueryID.current = currentQueryID;
-    
-    // Reset loading and error state
-    setIsLoading(true);
-    setIsError(false);
-    
-    // Reset results state
-    setFormattedResults([]);
-    setFreshRawResults(null);
-    rawResults.current = null;
-    prevRawResults.current = null;
-    originalResults.current = [];
-    
-    // Reset filter state
+
+    resetResultsData();
     resetFilters();
-    
-    // Reset fetching state
-    setIsFetchingARAStatus(true);
-    setIsFetchingResults(false);
-    numberOfStatusChecks.current = 0;
-    
-    // Reset ARA status
-    setArsStatus(null);
-    setResultStatus("unknown");
-    
-    // Reset pagination
-    currentPage.current = 0;
-    setItemOffset(0);
-    setEndResultIndex(itemsPerPageRef.current);
-    
-    // Reset first load flag to handle shared result modal
-    firstLoad.current = true;
-    
+    resetPagination();
     closeNotesModal();
     resetShareState();
-    
-    // Reset user saves for new query
     resetBookmarks();
-    
-    setNodeDescription("");
-  }, [
-    currentQueryID, itemsPerPageRef, prevQueryID, rawResults, prevRawResults, originalResults,
-    numberOfStatusChecks, currentPage, firstLoad, setIsFetchingARAStatus, setIsFetchingResults,
-    setIsLoading, setIsError, setFormattedResults, setFreshRawResults, resetFilters, setArsStatus,
-    setResultStatus, setItemOffset, setEndResultIndex, closeNotesModal, resetShareState,
-    resetBookmarks, setNodeDescription,
-  ]);
+  }, [currentQueryID, prevQueryID, resetResultsData, resetFilters, resetPagination, closeNotesModal, resetShareState, resetBookmarks]);
 };

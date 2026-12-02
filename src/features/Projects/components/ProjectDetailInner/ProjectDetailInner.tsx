@@ -1,9 +1,10 @@
-import { FC, MouseEvent, Dispatch, SetStateAction } from 'react';
+import { FC, MouseEvent, Dispatch, SetStateAction, useRef } from 'react';
 import styles from './ProjectDetailInner.module.scss';
 import LoadingWrapper from '@/features/Core/components/LoadingWrapper/LoadingWrapper';
 import Tabs from '@/features/Core/components/Tabs/Tabs';
 import Tab from '@/features/Core/components/Tabs/Tab';
 import ProjectDetailErrorStates from '@/features/Projects/components/ProjectDetailErrorStates/ProjectDetailErrorStates';
+import ProjectDeletedState from '@/features/Projects/components/ProjectDeletedState/ProjectDeletedState';
 import OptionsIcon from '@/assets/icons/buttons/Dot Menu/Vertical Dot Menu.svg?react';
 import EditIcon from '@/assets/icons/buttons/Edit.svg?react';
 import TrashIcon from '@/assets/icons/buttons/Trash.svg?react';
@@ -32,20 +33,31 @@ const ProjectDetailOptionsButton: FC<ProjectDetailOptionsButtonProps> = ({
   onRename,
   project,
   onDelete,
-}) => (
-  <div onClick={(e) => { e.stopPropagation(); setOptionsOpen(prev => !prev); }}>
-    <OptionsIcon className={styles.optionsIcon} />
-    <OptionsPane open={optionsOpen}>
-      <Button handleClick={onRename} iconLeft={<EditIcon />}>Rename</Button>
-      <Button
-        handleClick={() => { if (project) onDelete(project); }}
-        iconLeft={<TrashIcon />}
+}) => {
+  const optionsAnchorRef = useRef<HTMLDivElement>(null);
+
+  return (
+    <div
+      ref={optionsAnchorRef}
+      onClick={(e) => { e.stopPropagation(); setOptionsOpen(prev => !prev); }}
+    >
+      <OptionsIcon className={styles.optionsIcon} />
+      <OptionsPane
+        open={optionsOpen}
+        anchorRef={optionsAnchorRef}
+        onClose={() => setOptionsOpen(false)}
       >
-        Delete
-      </Button>
-    </OptionsPane>
-  </div>
-);
+        <Button handleClick={onRename} iconLeft={<EditIcon />}>Rename</Button>
+        <Button
+          handleClick={() => { if (project) onDelete(project); }}
+          iconLeft={<TrashIcon />}
+        >
+          Delete
+        </Button>
+      </OptionsPane>
+    </div>
+  );
+};
 
 const ProjectDetailInner = () => {
   const vm = useProjectDetailViewModel();
@@ -54,6 +66,25 @@ const ProjectDetailInner = () => {
     return (
       <div className={styles.projectDetail}>
         <ProjectDetailErrorStates type="projects" styles={styles} />
+      </div>
+    );
+  }
+
+  if (vm.isProjectDeleted) {
+    return (
+      <div className={styles.projectDetail}>
+        <div className={styles.projectHeaderContainer}>
+          <ListHeader
+            heading={vm.rename.localTitle}
+            searchPlaceholder="Search Queries"
+            searchTerm=""
+            handleSearch={() => {}}
+            hideSearch
+          />
+        </div>
+        <div className={styles.projectTabsContainer}>
+          <ProjectDeletedState onRestore={vm.handleRestoreProject} restoring={vm.isRestoringProject} />
+        </div>
       </div>
     );
   }
@@ -91,7 +122,6 @@ const ProjectDetailInner = () => {
           handleOutsideTabListClick={vm.handleOutsideTabListClick}
           defaultActiveTab={vm.queriesTabHeading}
           className={styles.projectTabs}
-          tabListWrapperClassName={styles.projectTabsTabListWrapper}
           activeTab={vm.queriesTabHeading}
           controlled
         >

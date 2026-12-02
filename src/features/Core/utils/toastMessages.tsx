@@ -96,20 +96,17 @@ export const preferencesSavedToast = () => {
   return toast(AppToast, { data: { topText: 'Preferences Saved' } });
 };
 
-// Bookmarks
-export const bookmarkAddedToast = () => {
-  return toast(AppToast, { data: { topText: 'Bookmark Added' } });
-};
-export const bookmarkRemovedToast = () => {
-  return toast(AppToast, { data: { topText: 'Bookmark Removed' } });
-}
+// Bookmarks (success is shown by the icon itself; only failures get a toast)
 export const bookmarkErrorToast = () => {
   return toast.error(AppToast, { data: { topText: 'Error Adding Bookmark', bottomText: 'We were unable to save this bookmark to your account.' } });
+};
+export const bookmarkRemovalErrorToast = () => {
+  return toast.error(AppToast, { data: { topText: 'Error Removing Bookmark', bottomText: 'We were unable to remove this bookmark from your account.' } });
 };
 
 // Query Status
 export const queryStatusResultsCompleteToast = () => {
-  return toast(AppToast, { data: { topText: 'Results Complete' } });
+  return toast(AppToast, { data: { topText: 'Results Complete' }, autoClose: 1500 });
 };
 
 // Canvas
@@ -118,9 +115,6 @@ export const canvasEntityAddedToast = (entityName: string, canvasTitle: string) 
 };
 export const canvasEntitiesAddedToast = (count: number, canvasTitle: string, noun = 'objects') => {
   return toast(AppToast, { data: { topText: `${count} ${noun} added`, bottomText: `Added to ${canvasTitle}` } });
-};
-export const canvasEntityAlreadyAddedToast = (entityName: string) => {
-  return toast(AppToast, { data: { topText: entityName, bottomText: 'Already on this canvas' } });
 };
 export const canvasEntityRemovedToast = (entityName: string) => {
   return toast(AppToast, { data: { topText: entityName, bottomText: 'Removed from canvas' } });

@@ -55,6 +55,31 @@ export const normalizeSearchTermForMatch = (value: string): string => {
 export const isSameFilterValue = (a?: string, b?: string): boolean =>
   normalizeSearchTermForMatch(a || '') === normalizeSearchTermForMatch(b || '');
 
+export type FilterToggleResult = {
+  filters: Filter[];
+  action: 'cleared' | 'applied';
+};
+
+/**
+ * Computes the active filter list after a filter is toggled. An exact match
+ * (same id, value, and negation) is removed; a match that differs only in
+ * negation is replaced; anything else is appended. Never mutates the inputs.
+ */
+export const toggleFilter = (activeFilters: Filter[], filter: Filter): FilterToggleResult => {
+  const matchesIdAndValue = (f: Filter) =>
+    f.id === filter.id && isSameFilterValue(f.value, filter.value);
+
+  const exactMatchIndex = activeFilters.findIndex((f) => matchesIdAndValue(f) && f.negated === filter.negated);
+  if (exactMatchIndex !== -1)
+    return { filters: activeFilters.filter((_, i) => i !== exactMatchIndex), action: 'cleared' };
+
+  const sameIdValueIndex = activeFilters.findIndex((f) => matchesIdAndValue(f) && f.negated !== filter.negated);
+  const filters = sameIdValueIndex !== -1
+    ? activeFilters.map((f, i) => (i === sameIdValueIndex ? { ...filter } : f))
+    : [...activeFilters, { ...filter }];
+  return { filters, action: 'applied' };
+};
+
 /**
  * Applies the same treat→impact display substitution used for edge predicates.
  */
@@ -123,11 +148,11 @@ export const isPathEvidenceTag = (tagID: string): boolean => {
 }
 
 export const getValidFamilies = (): FilterFamily[] => {
-  return ['cc', 'di', 'pc', 'pred', 'pt', 'role', 'ara', 'otc', 'tdl', 'sv', 'ev'];
+  return ['cc', 'di', 'pc', 'rc', 'pred', 'pt', 'role', 'ara', 'otc', 'tdl', 'sv', 'ev'];
 }
 
 export const getResultFamilies = (): FilterFamily[] => {
-  return ['cc', 'di', 'role', 'otc', 'tdl', 'sv'];
+  return ['rc', 'cc', 'di', 'role', 'otc', 'tdl', 'sv'];
 }
 
 export const getPathFamilies = (): FilterFamily[] => {
@@ -229,12 +254,31 @@ export const hasFilterFamily = (filter: Filter, family: FilterFamily): boolean =
   return getFilterFamily(filter) === family;
 }
 
+/**
+ * Groups the inclusion (non-negated) tag filters by family, preserving filter order within
+ * each family. Negated filters and filters without an id are skipped.
+ * @param {Filter[]} filters - The filters to group
+ * @returns {Map<FilterFamily, Filter[]>} The inclusion filters keyed by family
+ */
+export const groupInclusionFiltersByFamily = (filters: Filter[]): Map<FilterFamily, Filter[]> => {
+  const inclusionsByFamily = new Map<FilterFamily, Filter[]>();
+  for (const ftr of filters) {
+    if (ftr.negated || !ftr.id) continue;
+    const family = getFilterFamily(ftr);
+    const group = inclusionsByFamily.get(family);
+    if (group) group.push(ftr);
+    else inclusionsByFamily.set(family, [ftr]);
+  }
+  return inclusionsByFamily;
+};
+
 export const getFilterLabel = (filter: Filter | FilterFamily): string => {
   const defaultLabel = "Tag";
 
   switch(typeof filter === 'string' ? filter as FilterFamily : getFilterFamily(filter)) {
     case "cc":   return "Development Stage";
     case "pc":   return "Objects within Paths";
+    case "rc":   return "Object Type";
     case "pred": return "Relationships";
     case "di":   return "Clinical Trial Indications";
     case "ara":  return "Reasoning Agent";
@@ -269,11 +313,8 @@ const _splitTagID = (tagID: string): string[] => {
  */
 export const groupFilters = (filters: {[key: string]: Filter}, type: FilterType): GroupedFilters => {
   const newGroupedFilters: GroupedFilters = {};
-  // Skip 'sv' since it's manually added to the top of the results filter list
   for (let family of getFamiliesByType(type)) {
-    if (family !== 'sv') {
-      newGroupedFilters[family] = {};
-    }
+    newGroupedFilters[family] = {};
   }
 
   for (let [id, description] of Object.entries(filters)) {

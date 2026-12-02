@@ -1,5 +1,6 @@
 import { PublicationObject, KnowledgeLevel, EvidenceCountsContainer, TrialObject,
   EdgeProvenance, ProvenanceCatalogEntry, PublicationSupport } from "@/features/Evidence/types/evidence";
+import { Filter } from "@/features/ResultFiltering/types/filters";
 
 export type ResultSet = {
   status: "error" | "running" | "success",
@@ -63,6 +64,8 @@ export interface Path {
 export type PathRank = {
   path: Path;
   rank: number;
+  /** The inclusion filters this path meets, recorded even when another filter excludes the path. */
+  matched: Set<Filter>;
 }
 
 export type EdgeRank = {
@@ -88,9 +91,11 @@ export interface ResultEdge {
   object: string;
   predicate: string;
   predicate_url: string;
+  /** Depth of the unqualified predicate in the Biolink hierarchy; higher is more specific. */
+  predicate_rank?: number | null;
   description?: string | null;
   provenance: EdgeProvenance[];
-  publications: {[key: string]: {id: string; support: PublicationSupport; infores: string}[]};
+  publications: {[key: string]: {id: string; support: PublicationSupport | null; infores: string}[]};
   signature: string;
   source_time: string;
   // nodeID
@@ -102,15 +107,17 @@ export interface ResultEdge {
 export type Species = "Zebrafish" | "Mouse" | "Rat" | null;
 export type Tdl = "Tclin" | "Tchem" | "Tbio" | "Tdark" | null;
 
+// A source for an annotation section
 export type AnnotationSource = {
-  name: string;
+  id: string;
+  name?: string;
   url: string;
 }
 
 export type AnnotationSection<T> = {
   value: T;
   metadata: {
-    sources: AnnotationSource[];
+    sources: AnnotationSource[] | null;
   };
 }
 
@@ -125,6 +132,13 @@ export type ChebiRole = {
   name: string;
 }
 
+// A node identifier and its resolved link. url is null when the backend's
+// prefix catalog has no entry for the CURIE's prefix.
+export type CurieEntry = {
+  curie: string;
+  url: string | null;
+}
+
 export type Indication = {
   name: string;
   ids: string[];
@@ -134,6 +148,7 @@ export type Indication = {
 export type ChemicalAnnotation = {
   approval: AnnotationSection<number> | null;
   clinical_trials: AnnotationSection<string[]> | null;
+  curies: AnnotationSection<CurieEntry[]> | null;
   descriptions: AnnotationSection<string[]> | null;
   indications: AnnotationSection<Indication[]> | null;
   otc_status: AnnotationSection<{code: number, label: string}> | null;
@@ -143,12 +158,13 @@ export type ChemicalAnnotation = {
 
 export type DiseaseAnnotation = {
   clinical_trials: AnnotationSection<string[]> | null;
-  curies: AnnotationSection<string[]> | null;
+  curies: AnnotationSection<CurieEntry[]> | null;
   descriptions: AnnotationSection<string[]> | null;
   synonyms: AnnotationSection<string[]> | null;
 }
 
 export type GeneAnnotation = {
+  curies: AnnotationSection<CurieEntry[]> | null;
   descriptions: AnnotationSection<string[]> | null;
   name: AnnotationSection<string> | null;
   species: AnnotationSection<Species> | null;
@@ -219,6 +235,14 @@ export type EntityTags = {
 
 export type PathFilterState = {
   [pid: string]: boolean;
+}
+
+/**
+ * Filter rank per path ID; lower ranks meet more of the active filter criteria. Paths not listed are unranked (0).
+ * A path's rank is that of the row it is displayed in: paths that compress into one row share the row's rank.
+ */
+export type PathRankState = {
+  [pid: string]: number;
 }
 
 export type EdgeFilterState = {

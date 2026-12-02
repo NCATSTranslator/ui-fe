@@ -1,6 +1,9 @@
 import { useCallback, useMemo, useRef, useState } from "react";
+import { useSelector } from "react-redux";
 import { Result, ResultSet } from "@/features/ResultList/types/results";
-import { formatSummaryText, resultToSummarySpec } from "@/features/ResultItem/utils/resultSummaryFunctions";
+import { formatSummaryText, isResultSummaryEnabled, resultToSummarySpec } from "@/features/ResultItem/utils/resultSummaryFunctions";
+import { currentConfig } from "@/features/UserAuth/slices/userSlice";
+import { useResultListContext } from "@/features/ResultList/context/ResultListContext";
 import { createStorageKey, SummaryState } from "@/features/ResultItem/hooks/useResultItemInteractables";
 import { createStreamingRequest, logHTTPError } from "@/features/Core/utils/httpUtils";
 
@@ -247,4 +250,15 @@ export const useStreamingSummaryState = ({
     clearAndRefetchSummary,
     cancelStream,
   };
+};
+
+/**
+ * Whether the per-result summary button should be offered for the query
+ * currently shown in the result list.
+ * @returns {boolean} True when summarization is enabled and supported
+ */
+export const useResultSummaryEnabled = (): boolean => {
+  const { queryType } = useResultListContext();
+  const config = useSelector(currentConfig);
+  return isResultSummaryEnabled(queryType, config);
 };

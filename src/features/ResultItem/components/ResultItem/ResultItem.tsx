@@ -1,17 +1,16 @@
 import { useCallback, FC, useMemo, memo } from 'react';
 import styles from './ResultItem.module.scss';
 import { formatBiolinkEntity, formatBiolinkNode } from '@/features/Core/utils/stringFormatters';
-import { getPathCount } from '@/features/Core/utils/resultHelpers';
 import { getARATagsFromResultTags, getNodeDescription, handleTagClick } from '@/features/ResultItem/utils/utilities';
-import { getEvidenceCounts } from '@/features/Evidence/utils/utilities';
+import { useResultCounts } from '@/features/ResultItem/hooks/useResultCounts';
 import ClampedDescription from '@/features/ResultItem/components/ClampedDescription/ClampedDescription';
 import BookmarkConfirmationModal from '@/features/ResultItem/components/BookmarkConfirmationModal/BookmarkConfirmationModal';
 import { Save } from '@/features/UserAuth/utils/userApi';
 import { useBookmarkItem } from '@/features/ResultItem/hooks/useBookmarkItem';
 import { useSelector } from 'react-redux';
 import { getResultSetById, getNodeById, getNodeSpecies } from '@/features/ResultList/slices/resultsSlice';
-import { currentConfig, currentUser } from '@/features/UserAuth/slices/userSlice';
-import { Result, ResultBookmark } from '@/features/ResultList/types/results';
+import { currentUser } from '@/features/UserAuth/slices/userSlice';
+import { Path, Result, ResultBookmark } from '@/features/ResultList/types/results';
 import { trackEvent } from '@/features/Analytics/utils/dataLayer';
 import { useResultListContext } from '@/features/ResultList/context/ResultListContext';
 import ResultItemName from '@/features/ResultItem/components/ResultItemName/ResultItemName';
@@ -19,11 +18,11 @@ import ResultItemInteractables from '@/features/ResultItem/components/ResultItem
 import ResultItemTag from '@/features/ResultItem/components/ResultItemTag/ResultItemTag';
 import { joinClasses } from '@/features/Core/utils/classHelpers';
 import PathView from '@/features/ResultItem/components/PathView/PathView';
-import { useDecodedParams } from '@/features/Core/hooks/useDecodedParams';
-import { getDataFromQueryVar } from '@/features/Core/utils/urlHelpers';
 import { useResultCanvasDrag } from '@/features/ResultItem/hooks/useResultCanvasDrag';
-import { isResultSummaryEnabled } from '@/features/ResultItem/utils/resultSummaryFunctions';
+import { useResultSummaryEnabled } from '@/features/ResultItem/hooks/resultSummaryHooks';
 import dragStyles from '@/features/DragAndDrop/styles/resultEntityDraggable.module.scss';
+import ResultEvidenceSummary from '@/features/ResultItem/components/ResultEvidenceSummary/ResultEvidenceSummary';
+import { isOneHopPath, isStringArray } from '@/features/Core/utils/resultHelpers';
 
 type ResultItemProps = {
   bookmarkItem?: Save | null;
@@ -48,31 +47,20 @@ const ResultItem: FC<ResultItemProps> = ({
     activeFilters,
     availableFilters,
     handleFilter,
-    bookmarkAddedToast,
-    bookmarkRemovedToast,
-    handleBookmarkError,
+    isLookup,
     isPathfinder,
     pathFilterState,
+    pathRankState,
     setShowHiddenPaths,
     showHiddenPaths,
     pk,
-    queryNodeID,
-    queryNodeLabel,
-    queryNodeDescription,
-    queryType,
     resultsNavigate,
-    shouldUpdateResultsAfterBookmark,
-    updateUserSaves,
   } = useResultListContext();
-  const currentQueryID = pk;
   const resultSet = useSelector(getResultSetById(pk));
   const roleCount: number = (!!result) ? Object.keys(result.tags).filter(tag => tag.includes("role")).length : 0;
-  const evidenceCounts = (!!result.evidenceCount) ? result.evidenceCount : getEvidenceCounts(resultSet, result);
+  const { evidenceCounts, pathCount, maxEvidenceTotal } = useResultCounts(resultSet, result);
   const user = useSelector(currentUser);
-  const config = useSelector(currentConfig);
-  const decodedParams = useDecodedParams();
-  const isLookup = getDataFromQueryVar("t", decodedParams) === 'l';
-  const hasSummary = isResultSummaryEnabled(queryType, config);
+  const hasSummary = useResultSummaryEnabled();
 
   const {
     isBookmarked,
@@ -83,33 +71,22 @@ const ResultItem: FC<ResultItemProps> = ({
     handleNotesClick: handleNotesClickHook,
     handleRemovalApproval: handleBookmarkRemovalApproval,
     resetRemovalApproval,
-  } = useBookmarkItem({
-    bookmarkItem: bookmarkItem ?? null,
-    result,
-    resultSet,
-    queryNodeID,
-    queryNodeLabel,
-    queryNodeDescription,
-    queryType,
-    currentQueryID,
-    bookmarkAddedToast,
-    bookmarkRemovedToast,
-    handleBookmarkError,
-    updateUserSaves,
-    shouldUpdateResultsAfterBookmark,
-  });
+  } = useBookmarkItem({ bookmarkItem: bookmarkItem ?? null, result, resultSet });
 
-  const newPaths = useMemo(()=>(!!result) ? result.paths: [], [result]);
-  const pathCount: number = useMemo(() => {
-    if(result?.pathCount !== undefined) return result.pathCount;
-    if(!resultSet) return 0;
-    return getPathCount(resultSet, newPaths);
-  }, [result?.pathCount, resultSet, newPaths]);
   const subjectNode = useMemo(() => getNodeById(resultSet, result.subject), [resultSet, result.subject]);
   const objectNode = useMemo(() => getNodeById(resultSet, result.object), [resultSet, result.object]);
   const typeString: string = (!!subjectNode?.types[0]) ? formatBiolinkEntity(subjectNode?.types[0]) : '';
   const nameString: string = (!!result?.drug_name && !!subjectNode) ? formatBiolinkNode(result.drug_name, typeString, getNodeSpecies(subjectNode)) : '';
   const resultDescription = subjectNode ? getNodeDescription(subjectNode) : null;
+
+  // Lookup rows preview only the direct relationships; longer paths stay
+  // available in the result detail view.
+  const lookupPaths = useMemo((): string[] | Path[] => {
+    if (!isLookup || !resultSet) return [];
+    if (isStringArray(result.paths))
+      return result.paths.filter(id => isOneHopPath(resultSet.data.paths[id]));
+    return result.paths.filter(isOneHopPath);
+  }, [isLookup, resultSet, result.paths]);
 
   // Declared after subjectNode so the event can carry the real CURIE rather
   // than the internal result ID, which means nothing outside a single session.
@@ -122,7 +99,7 @@ const ResultItem: FC<ResultItemProps> = ({
     resultsNavigate(`/results/${result.id}`);
   }, [resultsNavigate, result.id, subjectNode, pathCount, resultRank]);
 
-  const accordionPanelClass = joinClasses(styles.accordionPanel, roleCount > 0 && !isInUserSave && styles.hasTags, (!!resultDescription && !isPathfinder) && styles.hasDescription, !!isInUserSave && styles.inUserSave);
+  const descriptionPanelClass = joinClasses(styles.descriptionPanel, roleCount > 0 && !isInUserSave && styles.hasTags, (!!resultDescription && !isPathfinder) && styles.hasDescription, !!isInUserSave && styles.inUserSave);
 
   const handleNotesClick = useCallback(async () => {
     await handleNotesClickHook(activateNotes, nameString);
@@ -133,7 +110,7 @@ const ResultItem: FC<ResultItemProps> = ({
     attributes: resultDragAttributes,
     listeners: resultDragListeners,
     isDragging: isResultDragging,
-    canDrag: canDragResult,
+    showDragCursor: showResultDragCursor,
     onContextMenu: handleResultContextMenu,
   } = useResultCanvasDrag(result.id, pk);
 
@@ -148,7 +125,7 @@ const ResultItem: FC<ResultItemProps> = ({
         'result',
         styles.result,
         isPathfinder && styles.pathfinder,
-        canDragResult && dragStyles.draggable,
+        showResultDragCursor && dragStyles.draggable,
         isResultDragging && dragStyles.dragging,
       )}
       data-result-curie={result.subject}
@@ -160,65 +137,36 @@ const ResultItem: FC<ResultItemProps> = ({
       {...resultDragAttributes}
     >
       <div className={styles.top}>
-        <div className={joinClasses(styles.nameContainer, styles.resultSub)}>
-          <ResultItemName
-            isPathfinder={isPathfinder}
-            subjectNode={subjectNode}
-            objectNode={objectNode}
-            item={result}
-            activeEntityFilters={activeEntityFilters}
-            nameString={nameString}
-          />
-        </div>
-        <ResultItemInteractables
-          handleBookmarkClick={handleBookmarkClick}
-          handleNotesClick={handleNotesClick}
-          hasNotes={itemHasNotes}
-          hasUser={!!user}
-          isBookmarked={isBookmarked}
-          isEven={isEven}
-          isPathfinder={isPathfinder}
-          nameString={nameString}
-          result={result}
-          hasSummary={hasSummary}
-          pk={pk}
-          diseaseId={objectNode?.id || ""}
-          diseaseName={objectNode?.names[0] || ""}
-          diseaseDescription={objectNode?.descriptions[0] || ""}
-        />
-        <div className={joinClasses(styles.evidenceContainer, styles.resultSub)}>
-          <span className={styles.evidenceLink}>
-            <div>
-              {
-                evidenceCounts.publicationCount > 0  &&
-                <span className={styles.info}>Publications ({evidenceCounts.publicationCount})</span>
-              }
-              {
-                evidenceCounts.clinicalTrialCount > 0  &&
-                <span className={styles.info}>Clinical Trials ({evidenceCounts.clinicalTrialCount})</span>
-              }
-              {
-                evidenceCounts.miscCount > 0  &&
-                <span className={styles.info}>Misc ({evidenceCounts.miscCount})</span>
-              }
-              {
-                evidenceCounts.sourceCount > 0  &&
-                <span className={styles.info}>Sources ({evidenceCounts.sourceCount})</span>
-              }
+        <div className={styles.info}>
+          <div className={styles.nameRow}>
+            <div className={joinClasses(styles.nameContainer, styles.resultSub)}>
+              <ResultItemName
+                isPathfinder={isPathfinder}
+                subjectNode={subjectNode}
+                objectNode={objectNode}
+                item={result}
+                activeEntityFilters={activeEntityFilters}
+                nameString={nameString}
+              />
             </div>
-          </span>
-        </div>
-        <div className={joinClasses(styles.pathsContainer, styles.resultSub)}>
-          <span className={styles.paths}>
-            <span className={styles.pathsNum}>{ pathCount } {pathCount > 1 ? "Paths" : "Path"}</span>
-          </span>
-        </div>
-      </div>
-      <div
-        className={accordionPanelClass}
-        >
-        <div className={styles.container}>
-          <div>
+            <ResultItemInteractables
+              handleBookmarkClick={handleBookmarkClick}
+              handleNotesClick={handleNotesClick}
+              hasNotes={itemHasNotes}
+              hasUser={!!user}
+              isBookmarked={isBookmarked}
+              isEven={isEven}
+              isPathfinder={isPathfinder}
+              nameString={nameString}
+              result={result}
+              hasSummary={hasSummary}
+              pk={pk}
+              diseaseId={objectNode?.id || ""}
+              diseaseName={objectNode?.names[0] || ""}
+              diseaseDescription={objectNode?.descriptions[0] || ""}
+            />
+          </div>
+          <div className={descriptionPanelClass}>
             {
               result.tags && roleCount > 0 && availableFilters &&
               <div className={styles.tags}>
@@ -247,7 +195,7 @@ const ResultItem: FC<ResultItemProps> = ({
               />
             }
             {
-              isLookup &&
+              isLookup && lookupPaths.length > 0 &&
               <div className={styles.lookupPathViewContainer}>
                 <PathView
                   active
@@ -255,8 +203,9 @@ const ResultItem: FC<ResultItemProps> = ({
                   activeFilters={activeFilters}
                   isEven={isEven}
                   isLookup
-                  pathArray={result.paths}
+                  pathArray={lookupPaths}
                   pathFilterState={pathFilterState ?? {}}
+                  pathRankState={pathRankState}
                   pk={pk ?? ''}
                   resultId={result.id}
                   setShowHiddenPaths={setShowHiddenPaths}
@@ -266,6 +215,7 @@ const ResultItem: FC<ResultItemProps> = ({
             }
           </div>
         </div>
+        <ResultEvidenceSummary evidenceCounts={evidenceCounts} maxEvidenceTotal={maxEvidenceTotal} pathCount={pathCount} />
       </div>
       <BookmarkConfirmationModal
         isOpen={bookmarkRemovalConfirmationModalOpen}

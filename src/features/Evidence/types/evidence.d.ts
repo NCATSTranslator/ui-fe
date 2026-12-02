@@ -29,8 +29,11 @@ export type RawPublicationList = {
   [key: string]: RawPublicationObject[];
 }
 export type EvidenceCountsContainer = {
+  acceptedOntologyCount: number;
   clinicalTrialCount: number;
   miscCount: number;
+  // DailyMed links, counted separately from the rest of the miscellaneous evidence
+  drugLabelCount: number;
   publicationCount: number;
   sourceCount: number;
 }
@@ -59,17 +62,13 @@ export type PublicationSupport = {
 
 export type KnowledgeLevel = "trusted" | "ml" | "unknown" | "";
 
-export type EvidenceSortState = {
-  date: null | boolean;
-  journal: null | boolean;
-  title: null | boolean;
-}
-
 export type TrialObject = {
   child: boolean;
   id?: string;
   phase: number;
   size: number;
+  // The clinical trials source of the edge the trial is attached to, if the edge has it (see getTrialSources)
+  sources?: Provenance[];
   start_date: string;
   status: string;
   title?: string;
@@ -77,34 +76,21 @@ export type TrialObject = {
   url: string;
 }
 
+// Fields the service has no value for come back as empty strings or are omitted entirely.
 export type PubmedMetadata = {
-  abstract: string;
-  article_title: string;
-  issue: string;
-  journal_abbrev: string;
-  journal_name: string;
-  pub_day: string;
-  pub_month: string;
-  pub_year: string;
-  volume: string;
+  abstract?: string;
+  article_title?: string;
+  issue?: string;
+  journal_abbrev?: string;
+  journal_name?: string;
+  pub_day?: string;
+  pub_month?: string;
+  pub_year?: string;
+  volume?: string;
 };
 
 export type PubmedMetadataMap = {
   [id: string]: PubmedMetadata;
 };
 
-export type SortingState = {
-  title: boolean | null;
-  journal: boolean | null;
-  date: boolean | null;
-};
 
-export type KnowledgeLevelFilterType = 'all' | 'trusted' | 'ml';
-
-export type SortPreference = 'dateHighLow' | 'dateLowHigh' | 'journalHighLow' | 'journalLowHigh' | 'titleHighLow' | 'titleLowHigh';
-
-export type TableState = {
-  knowledgeLevelFilter: KnowledgeLevelFilterType;
-  sortingState: SortingState;
-  isLoading: boolean;
-}

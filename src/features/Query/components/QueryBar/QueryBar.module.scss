@@ -14,44 +14,6 @@
 .inputContainer {
   display: flex;
   align-items: center;
-  &.disabled {
-    input {
-      background-color: $white;
-      color: $purpleOne;
-      font-weight: 800;
-    }
-    input::-webkit-input-placeholder {
-      color: $purpleOne;
-      font-weight: 800;
-    }
-    input::-ms-input-placeholder{
-      color: $purpleOne;
-      font-weight: 800;
-    }
-    input::placeholder {
-      color: $purpleOne;
-      font-weight: 800;
-    }
-    input::-moz-placeholder {
-      color: $purpleOne;
-      font-weight: 800;
-      opacity: 1;
-    }
-    .submitButton {
-      background-color: $lightGray;
-      border-color: $lightGray;
-      cursor: default;
-      pointer-events: none;
-      svg {
-        margin-left: 0;
-        height: 24px;
-        width: 24px;
-        path {
-          stroke: $midGray;
-        }
-      }
-    }
-  }
   .icon {
     width: 24px;
     height: 24px;    

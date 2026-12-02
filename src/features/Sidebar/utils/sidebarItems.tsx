@@ -6,7 +6,7 @@ import HistoryIcon from '@/assets/icons/navigation/History.svg?react';
 import UserIcon from '@/assets/icons/projects/user.svg?react';
 import Feedback from '@/assets/icons/navigation/Feedback.svg?react';
 import Question from '@/assets/icons/navigation/Help.svg?react';
-import ExternalLink from '@/assets/icons/buttons/External Link.svg?react';
+import FullScreen from '@/assets/icons/buttons/Full Screen.svg?react';
 import Button from "@/features/Core/components/Button/Button";
 import ProjectsPanel from "@/features/Sidebar/components/Panels/ProjectsPanel/ProjectsPanel";
 import QueriesPanel from "@/features/Sidebar/components/Panels/QueriesPanel/QueriesPanel";
@@ -20,22 +20,22 @@ import CanvasIcon from '@/assets/icons/navigation/Canvas.svg?react';
 const CanvasPanel = lazy(() => import('@/features/Sidebar/components/Panels/CanvasPanel/CanvasPanel'));
 
 const ViewProjectsButton = () => {
-  return <Button iconLeft={<ExternalLink />} iconOnly href="/projects" link small variant="textOnly" title="View All Projects" />;
+  return <Button iconLeft={<FullScreen />} iconOnly href="/projects" link small variant="textOnly" title="View All Projects" />;
 };
 
 const ViewAllQueriesButton = () => {
-  return <Button iconLeft={<ExternalLink />} iconOnly href="/query-history" link small variant="textOnly" title="View All Queries" />;
+  return <Button iconLeft={<FullScreen />} iconOnly href="/query-history" link small variant="textOnly" title="View All Queries" />;
 };
 
 const ViewCanvasesButton = () => {
-  return <Button iconLeft={<ExternalLink />} iconOnly href="/canvases" link small variant="textOnly" title="View All Canvases" />;
+  return <Button iconLeft={<FullScreen />} iconOnly href="/canvases" link small variant="textOnly" title="View All Canvases" />;
 };
 
 export const topItems: SidebarItem[] = [
   { id: 'newQuery', title: 'New Query', type: 'link', to: '/new-query', icon: <CirclePlusIcon />, tooltipText: 'New Query' },
   { id: 'projects', title: <Link to="/projects">Projects</Link>, type: 'panel', icon: <FolderIcon />, tooltipText: 'Projects', noUserTooltipText: 'Log In to Access Projects', panelComponent: <ProjectsPanel />, buttonComponent: <ViewProjectsButton /> },
-  { id: 'queries', title: <Link to="/query-history">Query History</Link>, type: 'panel', icon: <HistoryIcon />, tooltipText: 'Query History', noUserTooltipText: 'Log In to Access Query History', panelComponent: <QueriesPanel />, buttonComponent: <ViewAllQueriesButton /> },
   { id: 'canvases', title: <Link to="/canvases">Canvases</Link>, type: 'panel', icon: <CanvasIcon />, tooltipText: 'Canvases', noUserTooltipText: 'Log In to Access Canvases', panelComponent: <Suspense fallback={null}><CanvasPanel /></Suspense>, buttonComponent: <ViewCanvasesButton /> },
+  { id: 'queries', title: <Link to="/query-history">Query History</Link>, type: 'panel', icon: <HistoryIcon />, tooltipText: 'Query History', noUserTooltipText: 'Log In to Access Query History', panelComponent: <QueriesPanel />, buttonComponent: <ViewAllQueriesButton /> },
 ];
 
 export const bottomItems: SidebarItem[] = [

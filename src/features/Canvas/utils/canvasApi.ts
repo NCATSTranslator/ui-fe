@@ -1,4 +1,4 @@
-import { get, post, put, fetchWithErrorHandling, ErrorHandler } from '@/features/Core/utils/web';
+import { get, post, put, fetchWithErrorHandling, ErrorHandler, quietHttpErrorHandler } from '@/features/Core/utils/web';
 import type {
   BackendUserCanvas,
   BackendCanvasGraph,
@@ -30,7 +30,7 @@ const BASE = '/api/v1/users/me/canvas';
 // ---------------------------------------------------------------------------
 
 export const listCanvases = async (
-  httpErrorHandler?: ErrorHandler,
+  httpErrorHandler: ErrorHandler = quietHttpErrorHandler,
   fetchErrorHandler?: ErrorHandler,
 ): Promise<BackendUserCanvas[]> =>
   fetchWithErrorHandling<BackendUserCanvas[]>(
@@ -97,7 +97,7 @@ export const restoreCanvases = async (
 
 export const getCanvasGraph = async (
   saveId: number,
-  httpErrorHandler?: ErrorHandler,
+  httpErrorHandler: ErrorHandler = quietHttpErrorHandler,
   fetchErrorHandler?: ErrorHandler,
 ): Promise<BackendCanvasGraph> =>
   fetchWithErrorHandling<BackendCanvasGraph>(
@@ -132,9 +132,6 @@ export const updateCanvasGeometry = async (
     fetchErrorHandler,
   );
 };
-
-/** @deprecated Use updateCanvasGeometry */
-export const moveCanvasNodes = updateCanvasGeometry;
 
 export const trashCanvasElements = async (
   saveId: number,
@@ -199,12 +196,12 @@ export const updateCanvasAnnotationText = async (
 
 export const getNodeDetail = async (
   saveId: number,
-  dataId: number,
+  entityId: number,
   httpErrorHandler?: ErrorHandler,
   fetchErrorHandler?: ErrorHandler,
 ): Promise<CanvasNodeDetail> =>
   fetchWithErrorHandling<CanvasNodeDetail>(
-    () => get(`${BASE}/${saveId}/node/${dataId}`),
+    () => get(`${BASE}/${saveId}/node/${entityId}`),
     httpErrorHandler,
     fetchErrorHandler,
     isCanvasNodeDetail,
@@ -212,25 +209,25 @@ export const getNodeDetail = async (
 
 export const updateNodeDisplay = async (
   saveId: number,
-  dataId: number,
+  entityId: number,
   update: UpdateCanvasElementRequest,
   httpErrorHandler?: ErrorHandler,
   fetchErrorHandler?: ErrorHandler,
 ): Promise<BackendCanvasNode> =>
   fetchWithErrorHandling<BackendCanvasNode>(
-    () => put(`${BASE}/${saveId}/node/${dataId}`, update),
+    () => put(`${BASE}/${saveId}/node/${entityId}`, update),
     httpErrorHandler,
     fetchErrorHandler,
   );
 
 export const getEdgeDetail = async (
   saveId: number,
-  dataId: number,
+  entityId: number,
   httpErrorHandler?: ErrorHandler,
   fetchErrorHandler?: ErrorHandler,
 ): Promise<CanvasEdgeDetail> =>
   fetchWithErrorHandling<CanvasEdgeDetail>(
-    () => get(`${BASE}/${saveId}/edge/${dataId}`),
+    () => get(`${BASE}/${saveId}/edge/${entityId}`),
     httpErrorHandler,
     fetchErrorHandler,
     isCanvasEdgeDetail,
@@ -238,13 +235,13 @@ export const getEdgeDetail = async (
 
 export const updateEdgeDisplay = async (
   saveId: number,
-  dataId: number,
+  entityId: number,
   update: UpdateCanvasElementRequest,
   httpErrorHandler?: ErrorHandler,
   fetchErrorHandler?: ErrorHandler,
 ): Promise<BackendCanvasNode> =>
   fetchWithErrorHandling<BackendCanvasNode>(
-    () => put(`${BASE}/${saveId}/edge/${dataId}`, update),
+    () => put(`${BASE}/${saveId}/edge/${entityId}`, update),
     httpErrorHandler,
     fetchErrorHandler,
   );

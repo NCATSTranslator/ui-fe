@@ -1,35 +1,37 @@
 import { useRef, useCallback, useEffect, useLayoutEffect, useMemo, FC, ReactNode } from "react";
 import styles from './ResultList.module.scss';
-import ResultItem from "@/features/ResultItem/components/ResultItem/ResultItem";
+import ResultListRows from "@/features/ResultList/components/ResultListRows/ResultListRows";
 import ResultListLoadingArea from "@/features/ResultList/components/ResultListLoadingArea/ResultListLoadingArea";
 import ResultListHeader from "@/features/ResultList/components/ResultListHeader/ResultListHeader";
+import UnsavedQueryBanner from "@/features/ResultList/components/UnsavedQueryBanner/UnsavedQueryBanner";
 import ResultListSubheading from "@/features/ResultList/components/ResultListSubheading/ResultListSubheading";
-import cloneDeep from "lodash/cloneDeep";
 import { useSelector, useDispatch } from 'react-redux';
-import { getResultSetById, getResultById, getNodeById }from "@/features/ResultList/slices/resultsSlice";
+import { getResultSetById, getNodeById } from "@/features/ResultList/slices/resultsSlice";
 import { currentPrefs, currentUser }from "@/features/UserAuth/slices/userSlice";
-import { applyFilters, injectDynamicFilters, genPathFilterState, areEntityFiltersEqual, calculateFacetCounts } from "@/features/ResultList/utils/resultsInteractionFunctions";
+import { areEntityFiltersEqual } from "@/features/ResultList/utils/resultsInteractionFunctions";
+import { computeResultsUpdate } from "@/features/ResultList/utils/resultsUpdate";
 import { getDataFromQueryVar } from "@/features/Core/utils/urlHelpers";
-import { formatBiolinkTypeString } from "@/features/Core/utils/stringFormatters";
-import { queryTypes } from "@/features/Query/utils/queryTypes";
-import { getBiolinkCategoryDisplay } from "@/features/Query/utils/biolinkCategories";
 import { SaveGroup } from "@/features/UserAuth/utils/userApi";
 import ResultListTableHead from "@/features/ResultList/components/ResultListTableHead/ResultListTableHead";
 import ResultListModals from "@/features/ResultList/components/ResultListModals/ResultListModals";
 import ResultListBottomPagination from "@/features/ResultList/components/ResultListBottomPagination/ResultListBottomPagination";
-import { ResultSet, Result, PathFilterState, ScoreWeights } from "@/features/ResultList/types/results.d";
+import { Result, ResultSet, PathFilterState, ScoreWeights } from "@/features/ResultList/types/results.d";
 import { Filter } from "@/features/ResultFiltering/types/filters";
 import useScoreWeights from "@/features/ResultList/hooks/useScoreWeights";
 import { useQueryChangeReset } from "@/features/ResultList/hooks/resultListHooks";
 import useSortState from "@/features/ResultList/hooks/useSortState";
 import useResultPagination, { parseItemsPerPage } from "@/features/ResultList/hooks/useResultPagination";
 import useShareState from "@/features/ResultList/hooks/useShareState";
-import useResultFiltering, { HandleUpdateResultsFn } from "@/features/ResultList/hooks/useResultFiltering";
+import useResultFiltering, { HandleUpdateResultsFn, ResultsUpdate } from "@/features/ResultList/hooks/useResultFiltering";
 import useUserBookmarks from "@/features/ResultList/hooks/useUserBookmarks";
+import useWorkingView from "@/features/ResultList/hooks/useWorkingView";
+import { useFilterUrlState, useFilterUrlSync } from "@/features/ResultList/hooks/useFilterUrlState";
 import useResultsData from "@/features/ResultList/hooks/useResultsData";
+import { useResultsUrlParams, useQueryTitle } from "@/features/ResultList/hooks/useResultsUrlParams";
 import { useDecodedParams } from '@/features/Core/hooks/useDecodedParams';
 import { useNotesModal } from '@/features/ResultItem/hooks/useNotesModal';
-import { bookmarkAddedToast, bookmarkRemovedToast, bookmarkErrorToast } from "@/features/Core/utils/toastMessages";
+import { bookmarkErrorToast, bookmarkRemovalErrorToast } from "@/features/Core/utils/toastMessages";
+import { BookmarkOperation } from "@/features/ResultItem/utils/bookmarkFunctions";
 import useSidebarPanels from "@/features/ResultList/hooks/useSidebarPanels";
 import { useUserQueries, useGetQueryCardTitle } from "@/features/Projects/hooks/customHooks";
 import { UserQueryObject } from "@/features/Projects/types/projects";
@@ -43,6 +45,15 @@ interface ResultListProps {
   hidden?: boolean;
 }
 
+// Bookmark saves are applied optimistically, so a toast only appears when one fails.
+const handleBookmarkError = (operation: BookmarkOperation) => {
+  if (operation === 'remove') bookmarkRemovalErrorToast();
+  else bookmarkErrorToast();
+};
+
+// Composition root for the results page: it wires ~12 hooks into one context and layout.
+// Everything separable has been extracted; what remains is the composition itself.
+// eslint-disable-next-line max-lines-per-function
 const ResultList: FC<ResultListProps> = ({ children, hidden = false }) => {
 
   const user = useSelector(currentUser);
@@ -51,50 +62,22 @@ const ResultList: FC<ResultListProps> = ({ children, hidden = false }) => {
 
   // URL search params - reactive to URL changes
   const decodedParams = useDecodedParams();
-  const loadingParam = getDataFromQueryVar("loading", decodedParams);
-  const currentQueryID = getDataFromQueryVar("q", decodedParams);
+  const urlParams = useResultsUrlParams(decodedParams);
+  const {
+    currentQueryID, loading, presetTypeID, isPathfinder, isLookup, presetTypeObject,
+    nodeIdParam, pathfinderIdOne, pathfinderLabelOne, pathfinderIdTwo, pathfinderLabelTwo,
+    constraintText, lookupCategory, effectiveNodeLabel, effectiveNodeId,
+  } = urlParams;
   // Track previous query ID to detect changes
   const prevQueryID = useRef<string | null>(currentQueryID);
-  const presetTypeID = getDataFromQueryVar("t", decodedParams);
-  const isPathfinder = (presetTypeID === "p");
-  const isLookup = (presetTypeID === "l");
-  const presetTypeObject = (!!presetTypeID)
-    ? queryTypes.find(type => type.id === parseInt(presetTypeID)) ?? null
-    : null;
 
-  const { data: queries = [] } = useUserQueries();
+  const { data: queries = [], isSuccess: areUserQueriesLoaded } = useUserQueries();
   const currentQuerySid: number | undefined = useMemo(() => queries.find((q: UserQueryObject) => q.data.qid === currentQueryID)?.sid, [queries, currentQueryID]);
   const currentQueryObject = useMemo(() => queries.find((q: UserQueryObject) => q.data.qid === currentQueryID) || null, [queries, currentQueryID]);
   const { title: resolvedQueryTitle } = useGetQueryCardTitle(currentQueryObject);
-
-  const nodeLabelParam = getDataFromQueryVar("l", decodedParams);
-  const nodeIdParam = getDataFromQueryVar("i", decodedParams);
-  const pathfinderIdOne = getDataFromQueryVar("ione", decodedParams);
-  const pathfinderLabelOne = getDataFromQueryVar("lone", decodedParams);
-  const pathfinderIdTwo = getDataFromQueryVar("itwo", decodedParams);
-  const pathfinderLabelTwo = getDataFromQueryVar("ltwo", decodedParams);
-  const constraintText = formatBiolinkTypeString(getDataFromQueryVar("c", decodedParams) || "");
-  const lookupCategory = getDataFromQueryVar("cat", decodedParams);
-
-  const effectiveNodeLabel = isLookup ? pathfinderLabelOne : nodeLabelParam;
-  const effectiveNodeId = isLookup ? pathfinderIdOne : nodeIdParam;
-
   // Build query title for downloads - use resolved title if available, otherwise build from URL params
-  const queryTitle = useMemo(() => {
-    if (resolvedQueryTitle) return resolvedQueryTitle;
-    if (isLookup && pathfinderLabelOne) {
-      const catDisplay = getBiolinkCategoryDisplay(lookupCategory || '', true);
-      return `${pathfinderLabelOne} — ${catDisplay} Lookup`;
-    }
-    // Fallback: construct title from URL parameters
-    if (nodeLabelParam) {
-      const typeLabel = isPathfinder ? 'Pathfinder' : (presetTypeObject?.targetType || 'Query');
-      return `${nodeLabelParam} — ${typeLabel}s`;
-    }
-    return '';
-  }, [resolvedQueryTitle, nodeLabelParam, isPathfinder, isLookup, pathfinderLabelOne, lookupCategory, presetTypeObject]);
+  const queryTitle = useQueryTitle(resolvedQueryTitle, urlParams);
   const resultSet = useSelector(getResultSetById(currentQueryID));
-  const loading = (loadingParam === 'true') ? true : false;
   const presetIsLoading = (currentQueryID) ? true : loading;
 
   // start with user pref or default to score high low as default sort
@@ -139,6 +122,7 @@ const ResultList: FC<ResultListProps> = ({ children, hidden = false }) => {
   const handleUpdateResultsRef = useRef<HandleUpdateResultsFn | null>(null);
   const handleSortUpdateRef = useRef<(() => void) | null>(null);
   const activeFiltersRef = useRef<Filter[]>([]);
+  const pathFilterStateRef = useRef<PathFilterState | null>(null);
   const resultIdParamRef = useRef<string | null>(null);
   const itemsPerPageRef = useRef<number>(0);
   const visibleResultIdsRef = useRef<Set<string>>(new Set());
@@ -146,20 +130,18 @@ const ResultList: FC<ResultListProps> = ({ children, hidden = false }) => {
   // Data lifecycle hook — state, refs, fetching, and data processing
   const {
     formattedResults, setFormattedResults,
-    isLoading, setIsLoading, isError, setIsError,
-    arsStatus, setArsStatus, resultStatus, setResultStatus,
-    setFreshRawResults,
-    nodeDescription, setNodeDescription,
+    isLoading, setIsLoading, isError,
+    arsStatus, resultStatus,
+    nodeDescription, resultsQueryID,
     hasFreshResults, resultsComplete,
     rawResults, originalResults, prevRawResults,
-    isFetchingARAStatus, setIsFetchingARAStatus, isFetchingResults, setIsFetchingResults,
-    numberOfStatusChecks, firstLoad,
-    recalculateScores, handleResultsRefresh
+    isFetchingARAStatus, isFetchingResults,
+    firstLoad,
+    recalculateScores, handleResultsRefresh, resetResultsData
   } = useResultsData({
-    currentQueryID, currentQuerySid, isPathfinder,
+    currentQueryID, currentQuerySid, areUserQueriesLoaded, isPathfinder,
     presetIsLoading, initialResultSet: resultSet, nodeIdParam,
-    dispatch, scoreWeights, activeFiltersRef, activeEntityFiltersRef,
-    currentSortString, userSavesRef, handleUpdateResultsRef,
+    dispatch, scoreWeights, handleUpdateResultsRef,
   });
 
   const visibleResultIds = useMemo(
@@ -171,7 +153,6 @@ const ResultList: FC<ResultListProps> = ({ children, hidden = false }) => {
   const initialItemsPerPage = parseItemsPerPage(prefs.results_per_page.pref_value as string | number);
   const {
     itemOffset,
-    setItemOffset,
     itemsPerPage,
     setItemsPerPage,
     endResultIndex,
@@ -182,6 +163,7 @@ const ResultList: FC<ResultListProps> = ({ children, hidden = false }) => {
     handlePageClick,
     handlePageChange,
     handlePageReset,
+    resetPagination,
     calculateItemsPerPage,
   } = useResultPagination({ formattedResults, initialItemsPerPage });
 
@@ -212,6 +194,8 @@ const ResultList: FC<ResultListProps> = ({ children, hidden = false }) => {
     setActiveEntityFilters,
     pathFilterState,
     setPathFilterState,
+    pathRankState,
+    setPathRankState,
     handleFilter,
     handleSetFilters,
     handleClearAllFilters,
@@ -219,14 +203,23 @@ const ResultList: FC<ResultListProps> = ({ children, hidden = false }) => {
   } = useResultFiltering({
     handlePageReset,
     rawResults,
-    originalResults,
-    currentSortString,
-    isPathfinder,
-    userSavesRef,
     handleUpdateResultsRef,
   });
   // Keep the sort hook's entity filters ref in sync
   activeEntityFiltersRef.current = activeEntityFilters;
+
+  const urlFilterState = useFilterUrlState(decodedParams);
+  const { initialized: filtersInitialized } = useWorkingView({
+    user: user ?? null,
+    currentQueryID,
+    resultsQueryID,
+    hasResults: formattedResults.length > 0,
+    activeFilters,
+    availableFilters,
+    urlState: urlFilterState,
+    handleSetFilters,
+  });
+  useFilterUrlSync({ activeFilters, enabled: filtersInitialized });
 
   // User bookmarks state management via hook
   const {
@@ -239,16 +232,13 @@ const ResultList: FC<ResultListProps> = ({ children, hidden = false }) => {
   } = useUserBookmarks({
     user: user ?? null,
     currentQueryID,
-    activeFilters,
-    activeEntityFilters,
     prevRawResults,
-    currentSortString,
-    isPathfinder,
     handleUpdateResultsRef,
   });
   // Sync shared refs after hook calls
   userSavesRef.current = userSaves;
   activeFiltersRef.current = activeFilters;
+  pathFilterStateRef.current = pathFilterState;
   resultIdParamRef.current = resultIdParam;
   itemsPerPageRef.current = itemsPerPage;
   visibleResultIdsRef.current = visibleResultIds;
@@ -256,29 +246,13 @@ const ResultList: FC<ResultListProps> = ({ children, hidden = false }) => {
   // Reset state when the query ID changes (e.g., navigating to a different query)
   useQueryChangeReset({
     currentQueryID,
-    itemsPerPageRef,
     prevQueryID,
-    rawResults,
-    prevRawResults,
-    originalResults,
-    numberOfStatusChecks,
-    currentPage,
-    firstLoad,
-    setIsFetchingARAStatus,
-    setIsFetchingResults,
-    setIsLoading,
-    setIsError,
-    setFormattedResults,
-    setFreshRawResults,
+    resetResultsData,
     resetFilters,
-    setArsStatus,
-    setResultStatus,
-    setItemOffset,
-    setEndResultIndex,
+    resetPagination,
     closeNotesModal: closeNotes,
     resetShareState,
     resetBookmarks,
-    setNodeDescription,
   });
 
   // update defaults when prefs change
@@ -291,109 +265,61 @@ const ResultList: FC<ResultListProps> = ({ children, hidden = false }) => {
     setEndResultIndex(tempItemsPerPage);
   }, [prefs, calculateItemsPerPage, currentSortString, setItemsPerPage, setEndResultIndex]);
 
-  const handleUpdateResults = useCallback((
-    filters: Filter[],
-    asFilters: string[],
-    summaryParam: ResultSet | null,
-    or: Result[] = [],
-    justSort = false,
-    sortType: string,
-    isPathfinder: boolean = false,
-    userSavesGroup: SaveGroup | null = null,
-    pfState: PathFilterState | null = null,
-  ): Result[] => {
-    if (!summaryParam) return [];
+  // Opens the shared-result modal once, on the first non-empty result list, when
+  // the URL named a result to focus.
+  const openSharedResultOnFirstLoad = useCallback((summary: ResultSet, results: Result[]) => {
+    if (!firstLoad.current || results.length === 0) return;
+    firstLoad.current = false;
+    const sharedId = resultIdParamRef.current;
+    if (!sharedId || sharedId === '0') return;
+    const sharedItemIndex = results.findIndex(result => result.id === sharedId);
+    if (sharedItemIndex === -1) return;
+    const sharedItemNode = getNodeById(summary, results[sharedItemIndex].subject);
+    setSharedItem({
+      index: sharedItemIndex,
+      page: Math.floor(sharedItemIndex / itemsPerPageRef.current),
+      name: results[sharedItemIndex].drug_name,
+      type: sharedItemNode ? sharedItemNode.types[0] : "",
+    });
+    setFocusModalOpen(true);
+  }, [firstLoad, setSharedItem, setFocusModalOpen]);
 
-    let summary = summaryParam;
-    let newFormattedResults: Result[] = [];
-    let newOriginalResults: Result[] = [];
-    let newPathFilterState = pfState ? cloneDeep(pfState) : {};
+  // Recomputes the result list for a ResultsUpdate (see its doc for the modes).
+  // Reads filters, sort, bookmarks, and path filter state from refs rather than
+  // props so the hooks that trigger updates don't have to pass that state back in;
+  // computeResultsUpdate does the work and this applies the outcome to state.
+  const handleUpdateResults = useCallback((update: ResultsUpdate): Result[] => {
+    const outcome = computeResultsUpdate({
+      update,
+      rawResults: rawResults.current,
+      originalResults: originalResults.current,
+      activeFilters: activeFiltersRef.current,
+      sortType: currentSortString.current,
+      isPathfinder,
+      userSaves: userSavesRef.current,
+      pathFilterState: pathFilterStateRef.current,
+      visibleResultIds: visibleResultIdsRef.current,
+      sortResults: getSortedResults,
+    });
+    if (!outcome) return [];
+    const { summary, formattedResults: newFormattedResults, pathFilterState: newPathFilterState, filtering } = outcome;
 
-    // Initial population of result state
-    if (or.length === 0) {
-      newFormattedResults = summary.data.results;
-      newOriginalResults = cloneDeep(newFormattedResults);
-      newPathFilterState = genPathFilterState(summary);
-    } else {
-      newFormattedResults = or;
-      newOriginalResults = or;
-    }
-
-    // Inject bookmark and note tag filters
-    [summary, newFormattedResults, newOriginalResults] = injectDynamicFilters(summary,
-        newFormattedResults, newOriginalResults, userSavesGroup);
-
-    // Filtering
-    if (!justSort) {
-      const {
-        results,
-        updatedEntityFilters,
-        updatedPathFilterState,
-        facetCounts,
-        shouldResetPage
-      } = applyFilters(
-        filters,
-        newFormattedResults,
-        newOriginalResults,
-        summary,
-        newPathFilterState
-      );
-
-      newFormattedResults = results;
-      newPathFilterState = updatedPathFilterState;
-
-      // Update entity filters if changed
-      if (!areEntityFiltersEqual(updatedEntityFilters, asFilters))
-        setActiveEntityFilters(updatedEntityFilters);
-
-      // Update available facet filters
-      const newFilters = calculateFacetCounts(
-        facetCounts.results,
-        summary,
-        facetCounts.negatedResults,
-        facetCounts.resultFacets,
-        facetCounts.negatedResultFacets
-      );
-      setAvailableFilters(newFilters);
-
-      // Reset pagination if needed
-      if (shouldResetPage && currentPage.current !== 0)
+    if (filtering) {
+      if (!areEntityFiltersEqual(filtering.entityFilters, activeEntityFiltersRef.current))
+        setActiveEntityFilters(filtering.entityFilters);
+      setAvailableFilters(filtering.availableFilters);
+      setPathRankState(filtering.pathRankState);
+      if (filtering.shouldResetPage && currentPage.current !== 0)
         handlePageReset(false, newFormattedResults.length);
-
-      originalResults.current = newOriginalResults;
-      newFormattedResults = getSortedResults(summary, newFormattedResults, sortType, isPathfinder);
-    } else {
-      // Sort canonical full list, then intersect with currently visible IDs (avoids re-running applyFilters)
-      const sortedOriginal = getSortedResults(summary, newOriginalResults, sortType, isPathfinder);
-      newFormattedResults = sortedOriginal.filter(r => visibleResultIdsRef.current.has(r.id));
+      originalResults.current = filtering.originalResults;
     }
 
-    // State assignment
     setFormattedResults(newFormattedResults);
     setPathFilterState(newPathFilterState);
-
-    // First-load modal setup
-    if (firstLoad.current && newFormattedResults.length > 0) {
-      firstLoad.current = false;
-      if (resultIdParamRef.current && resultIdParamRef.current !== '0') {
-        const sharedItemIndex = newFormattedResults.findIndex(result => result.id === resultIdParamRef.current);
-        if (sharedItemIndex !== -1) {
-          const sharedItemNode = getNodeById(summary, newFormattedResults[sharedItemIndex].subject);
-          const sharedItemType = sharedItemNode ? sharedItemNode.types[0] : "";
-          setSharedItem({
-            index: sharedItemIndex,
-            page: Math.floor(sharedItemIndex / itemsPerPageRef.current),
-            name: newFormattedResults[sharedItemIndex].drug_name,
-            type: sharedItemType
-          });
-          setFocusModalOpen(true);
-        }
-      }
-    }
-
+    openSharedResultOnFirstLoad(summary, newFormattedResults);
     rawResults.current = summary;
     return newFormattedResults;
-  }, [handlePageReset, getSortedResults, setFormattedResults, setPathFilterState, setActiveEntityFilters, setAvailableFilters, setSharedItem, setFocusModalOpen, currentPage, firstLoad, originalResults, rawResults]);
+  }, [handlePageReset, getSortedResults, setFormattedResults, setPathFilterState, setPathRankState, setActiveEntityFilters, setAvailableFilters, openSharedResultOnFirstLoad, currentPage, originalResults, rawResults, currentSortString, activeEntityFiltersRef, isPathfinder]);
 
   // useLayoutEffect (not render-time assignment) keeps refs concurrent-safe under StrictMode.
   // Ideally useEffectEvent, but it hasn't shipped in stable React 19.1 yet.
@@ -414,17 +340,16 @@ const ResultList: FC<ResultListProps> = ({ children, hidden = false }) => {
 
   // Extracted callback for sort-triggered updates (avoids inline arrow in JSX)
   const handleSortUpdate = useCallback(() => {
-    handleUpdateResults(
-      activeFilters, activeEntityFilters, rawResults.current as ResultSet,
-      originalResults.current, true, currentSortString.current,
-      isPathfinder, userSaves, pathFilterState
-    );
-  }, [handleUpdateResults, activeFilters, activeEntityFilters, isPathfinder, userSaves, pathFilterState, currentSortString, originalResults, rawResults]);
+    handleUpdateResults({ mode: 'sort' });
+  }, [handleUpdateResults]);
   useLayoutEffect(() => { handleSortUpdateRef.current = handleSortUpdate; }); // see handleUpdateResultsRef comment
 
   // Memoized data prop for ResultListHeader
   // Note: currentPage is a ref — it updates in sync with itemOffset/endResultIndex
   // via handlePageClick, so those state deps keep this memo current.
+  // True when the query returned results but the active filters exclude every one of them.
+  const allResultsFilteredOut = displayedResults.length === 0 && originalResults.current.length > 0;
+
   const headerData = useMemo(() => ({
     formattedResultsLength: formattedResults.length,
     originalResultsLength: originalResults.current.length,
@@ -448,13 +373,12 @@ const ResultList: FC<ResultListProps> = ({ children, hidden = false }) => {
     handleFilter,
     handleClearAllFilters,
     visibleResultIds,
-    bookmarkAddedToast,
-    bookmarkRemovedToast,
-    handleBookmarkError: bookmarkErrorToast,
+    handleBookmarkError,
     isLookup,
     isPathfinder,
     lookupCategory,
     pathFilterState,
+    pathRankState,
     pk: currentQueryID,
     resultId,
     resultsNavigate,
@@ -479,7 +403,7 @@ const ResultList: FC<ResultListProps> = ({ children, hidden = false }) => {
     constraintText,
   }), [
     userSaves, activateNotes, activeEntityFilters, activeFilters, availableFilters,
-    handleFilter, handleClearAllFilters, visibleResultIds, isLookup, isPathfinder, lookupCategory, pathFilterState, currentQueryID,
+    handleFilter, handleClearAllFilters, visibleResultIds, isLookup, isPathfinder, lookupCategory, pathFilterState, pathRankState, currentQueryID,
     resultId, resultsNavigate, navigateToEvidenceView,
     effectiveNodeId, effectiveNodeLabel, nodeDescription,
     presetTypeObject, resultsComplete, isLoading, scoreWeights,
@@ -513,6 +437,7 @@ const ResultList: FC<ResultListProps> = ({ children, hidden = false }) => {
       />
       <div className={hidden ? styles.hidden : ''}>
         <div className={styles.resultList}>
+          {!isLoading && <UnsavedQueryBanner className={styles.unsavedQueryBanner} />}
           <ResultListSubheading isLoading={isLoading} />
           <div className={`${styles.resultsContainer} container`}>
             {
@@ -533,41 +458,19 @@ const ResultList: FC<ResultListProps> = ({ children, hidden = false }) => {
                           isSortedByName={isSortedByName}
                           isSortedByPaths={isSortedByPaths}
                           handleUpdateResults={handleSortUpdate}
+                          isPathfinder={isPathfinder}
                         />
-                        {
-                          isError &&
-                          <h5 className={styles.errorText}>There was an error when processing your query. Please try again.</h5>
-                        }
-                        {
-                          !isLoading &&
-                          !isError &&
-                          displayedResults.length === 0 &&
-                          <h5 className={styles.errorText}>No results available.</h5>
-                        }
-                        {
-                          !isLoading &&
-                          !isError &&
-                          displayedResults.length > 0 &&
-                          displayedResults.map((item, i) => {
-                            const result = getResultById(resultSet, item.id);
-                            if(!result || !pathFilterState)
-                              return null;
-
-                            const bookmarkItem = userSaves?.saves.get(item.id) ?? null;
-                            return (
-                              <ResultItem
-                                key={item.id}
-                                result={result}
-                                isEven={i % 2 !== 0}
-                                bookmarkItem={bookmarkItem}
-                                // Rank across the whole list, not the page, so
-                                // analytics can tell "first result" from
-                                // "first result on page 4".
-                                resultRank={itemOffset + i + 1}
-                              />
-                            )
-                          })
-                        }
+                        <ResultListRows
+                          parentStyles={styles}
+                          resultSet={resultSet}
+                          displayedResults={displayedResults}
+                          pathFilterState={pathFilterState}
+                          userSaves={userSaves}
+                          itemOffset={itemOffset}
+                          isLoading={isLoading}
+                          isError={isError}
+                          allResultsFilteredOut={allResultsFilteredOut}
+                        />
                       </div>
                     </div>
                     {

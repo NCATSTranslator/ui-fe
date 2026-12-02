@@ -1,32 +1,61 @@
 //  Focus: General evidence processing and data analysis
 
-import { PublicationObject, RawPublicationList, TrialObject, PubmedMetadataMap, PublicationSupport, ProvenanceCatalogEntry } from "@/features/Evidence/types/evidence";
-import { isPublication } from "@/features/Evidence/types/checkers";
+import { PublicationObject, RawPublicationList, TrialObject, PubmedMetadataMap, PublicationSupport, ProvenanceCatalogEntry, Provenance } from "@/features/Evidence/types/evidence";
+import { classifyEvidenceLink, EvidenceLinkKind, isDrugLabelUrl, isPublication, resolveEvidenceUrl } from "@/features/Evidence/types/checkers";
 import { capitalizeAllWords } from '@/features/Core/utils/stringFormatters';
-import { getNodeById, getEdgeById, getPubById, getPathById, getTrialById, getPublicationSource } from "@/features/ResultList/slices/resultsSlice";
+import { getNodeById, getEdgeById, getEdgeProvenance, getPubById, getPathById, getTrialById, getPublicationSource } from "@/features/ResultList/slices/resultsSlice";
 import { ResultSet, ResultEdge, ResultNode, Result, Path } from "@/features/ResultList/types/results.d";
 import { EvidenceCountsContainer } from "@/features/Evidence/types/evidence";
-import { getCompressedEdge } from "@/features/Core/utils/resultHelpers";
+import { getCompressedEdge, getPathSequenceKey } from "@/features/Core/utils/resultHelpers";
 import { isResultEdge } from "@/features/ResultList/types/checkers";
+import { EVIDENCE_COUNT_KEYS } from "@/features/Evidence/utils/evidenceSegments";
 
 interface EvidenceAccumulator {
   pubs: Set<string>;
   cts: Set<string>;
   sources: Set<string>;
   misc: Set<string>;
+  drugLabels: Set<string>;
 }
 
-const addEdgePublications = (resultSet: ResultSet, edge: ResultEdge, acc: EvidenceAccumulator) => {
+const createEvidenceAccumulator = (): EvidenceAccumulator => ({
+  pubs: new Set(), cts: new Set(), sources: new Set(), misc: new Set(), drugLabels: new Set(),
+});
+
+// The set each kind of link evidence is counted in
+const LINK_KIND_SETS: Record<EvidenceLinkKind, keyof EvidenceAccumulator> = {
+  publication: 'pubs',
+  drugLabel: 'drugLabels',
+  misc: 'misc',
+};
+
+/**
+ * Sorts a publication id into its kind when there is no catalog entry to read its link from, as
+ * for an edge on a canvas. The link is worked out from the id the same way the evidence view
+ * does for such an edge, so the two agree.
+ *
+ * @param {string} id - The publication id, e.g. "PMID:1", "dailymed:<set id>", or a bare link.
+ * @returns The kind of evidence, and the link it is counted by.
+ */
+const classifyPublicationId = (id: string): { kind: EvidenceLinkKind; url: string } => {
+  const type = getTypeFromPub(id);
+  const url = resolveEvidenceUrl(id, getUrlByType(id, type));
+  if (type === 'PMID' || type === 'PMC') return { kind: 'publication', url };
+  return { kind: isDrugLabelUrl(url) ? 'drugLabel' : 'misc', url };
+};
+
+const addEdgePublications = (resultSet: ResultSet | null, edge: Pick<ResultEdge, 'publications'>, acc: EvidenceAccumulator) => {
   for (const key in edge.publications) {
     const pubArray = edge.publications[key];
     if (!Array.isArray(pubArray)) continue;
     for (const pubData of pubArray) {
-      const pub = getPubById(resultSet, pubData.id);
-      if (!pub) continue;
-      if (isPublication(pub, false))
-        acc.pubs.add(pub.url);
-      else
-        acc.misc.add(pub.url);
+      if (typeof pubData?.id !== 'string') continue;
+      const pub = resultSet ? getPubById(resultSet, pubData.id) : undefined;
+      // An edge from a canvas can carry publications the loaded result set has no entry for
+      const { kind, url } = pub
+        ? { kind: classifyEvidenceLink(pub), url: resolveEvidenceUrl(pubData.id, pub.url) }
+        : classifyPublicationId(pubData.id);
+      acc[LINK_KIND_SETS[kind]].add(url);
     }
   }
 };
@@ -65,18 +94,29 @@ const collectEvidenceFromEdge = (
  *
  * @param {ResultSet} resultSet - Result Set to fetch data from.
  * @param {ResultEdge | string} edge - Edge or edge ID to generate counts for.
- * @returns {{pubs: Set<string>, cts: Set<string>, sources: Set<string>, misc: Set<string>}} Returns an object with the evidence Sets.
+ * @returns {{pubs: Set<string>, cts: Set<string>, sources: Set<string>, misc: Set<string>, drugLabels: Set<string>}} Returns an object with the evidence Sets.
  */
 export const getEvidenceFromEdge = (
   resultSet: ResultSet,
   edge: ResultEdge | string
 ) => {
-  const acc: EvidenceAccumulator = {
-    pubs: new Set(), cts: new Set(), sources: new Set(), misc: new Set(),
-  };
+  const acc = createEvidenceAccumulator();
   collectEvidenceFromEdge(resultSet, edge, acc);
-  const { pubs, cts, sources, misc } = acc;
-  return { pubs, cts, sources, misc };
+  return acc;
+};
+
+/**
+ * Checks if an edge is an accepted ontology edge.
+ *
+ * @param {ResultEdge} edge - The edge object.
+ * @returns {boolean} - Whether the edge is an accepted ontology edge.
+ */
+export const isAcceptedOntologyEdge = (edge: ResultEdge) => {
+  return edge.predicate === "subclass of" || edge.predicate === "superclass of";
+}
+
+export const EMPTY_EVIDENCE_COUNTS: EvidenceCountsContainer = {
+  acceptedOntologyCount: 0, clinicalTrialCount: 0, miscCount: 0, drugLabelCount: 0, publicationCount: 0, sourceCount: 0,
 };
 
 /**
@@ -87,35 +127,33 @@ export const getEvidenceFromEdge = (
  * @returns {EvidenceCountsContainer} Returns an EvidenceCountsContainer object with the requested counts.
  */
 const getEvidenceCountsFromPaths = (resultSet: ResultSet, paths: Path[]): EvidenceCountsContainer => {
-  let allPubs = new Set<string>();
-  let allCTs = new Set<string>();
-  let allSources = new Set<string>();
-  let allMisc = new Set<string>();
+  const acc = createEvidenceAccumulator();
+  // Edge slots, keyed by node sequence and position, holding an accepted ontology edge
+  const ontologySlots = new Set<string>();
 
-  const processPathEdges = (path: Path) => {
-    for(let i = 1; i < path.subgraph.length; i += 2) {
-      let edgeEvidence = getEvidenceFromEdge(resultSet, path.subgraph[i]);
-      if(edgeEvidence.pubs.size > 0)
-        allPubs = allPubs.union(edgeEvidence.pubs);
-      if(edgeEvidence.cts.size > 0)
-        allCTs = allCTs.union(edgeEvidence.cts);
-      if(edgeEvidence.sources.size > 0)
-        allSources = allSources.union(edgeEvidence.sources);
-      if(edgeEvidence.misc.size > 0)
-        allMisc = allMisc.union(edgeEvidence.misc);
-    }
-  };
-
-  // Process all paths
   for (const path of paths) {
-    processPathEdges(path);
+    // Paths sharing a node sequence display as one path, with the edges at each position merged
+    // into a single predicate. Each displayed predicate with an accepted ontology edge among its
+    // edges counts once, so an edge shared by several displayed paths counts once per path.
+    const sequenceKey = getPathSequenceKey(resultSet, path);
+
+    for (let i = 1; i < path.subgraph.length; i += 2) {
+      const edge = getEdgeById(resultSet, path.subgraph[i]);
+      if (!edge)
+        continue;
+      if (sequenceKey && isAcceptedOntologyEdge(edge))
+        ontologySlots.add(`${sequenceKey}|${i}`);
+      collectEvidenceFromEdge(resultSet, edge, acc);
+    }
   }
 
   return {
-    clinicalTrialCount: allCTs.size,
-    miscCount: allMisc.size,
-    publicationCount: allPubs.size,
-    sourceCount: allSources.size,
+    acceptedOntologyCount: ontologySlots.size,
+    clinicalTrialCount: acc.cts.size,
+    miscCount: acc.misc.size,
+    drugLabelCount: acc.drugLabels.size,
+    publicationCount: acc.pubs.size,
+    sourceCount: acc.sources.size,
   };
 };
 
@@ -129,7 +167,7 @@ const getEvidenceCountsFromPaths = (resultSet: ResultSet, paths: Path[]): Eviden
  */
 export const getEvidenceCounts = (resultSet: ResultSet | null, result: Result | undefined): EvidenceCountsContainer => {
   if (!resultSet || !result) {
-    return { publicationCount: 0, sourceCount: 0, clinicalTrialCount: 0, miscCount: 0 };
+    return { ...EMPTY_EVIDENCE_COUNTS };
   }
 
   const paths: Path[] = [];
@@ -149,13 +187,32 @@ export const getEvidenceCounts = (resultSet: ResultSet | null, result: Result | 
  *
  */
 export const calculateTotalEvidence = (countObj: EvidenceCountsContainer): number => {
-  return (
-    countObj.clinicalTrialCount +
-    countObj.miscCount +
-    countObj.publicationCount +
-    countObj.sourceCount
-  );
+  // Counts saved before a type existed (e.g. on older bookmarks) may lack its field
+  return EVIDENCE_COUNT_KEYS.reduce((total, [, countKey]) => total + (countObj[countKey] ?? 0), 0);
 }
+
+const maxEvidenceTotalCache = new WeakMap<ResultSet, number>();
+
+/**
+ * Finds the largest total evidence count of any result in a result set. Used to size a result's
+ * evidence bar relative to the other results in its query. Cached per result set object.
+ *
+ * @param {ResultSet | null} resultSet - ResultSet object.
+ * @returns {number} - The largest total evidence count, or 0 without results.
+ */
+export const getMaxEvidenceTotal = (resultSet: ResultSet | null): number => {
+  if (!resultSet?.data?.results) return 0;
+  const cached = maxEvidenceTotalCache.get(resultSet);
+  if (cached !== undefined) return cached;
+
+  let max = 0;
+  for (const result of resultSet.data.results) {
+    const total = calculateTotalEvidence(result.evidenceCount ?? getEvidenceCounts(resultSet, result));
+    if (total > max) max = total;
+  }
+  maxEvidenceTotalCache.set(resultSet, max);
+  return max;
+};
 
 /**
  * Returns a formatted name for a publication source based on a provided string.
@@ -216,6 +273,23 @@ export const getUrlByType = (publicationID: string, type: string): string => {
 }
 
 /**
+ * Counts the evidence on a canvas edge when no result set is loaded to look its publications up
+ * in. Each publication is sorted by its id: PubMed and PMC ids are publications and DailyMed ids
+ * or links are drug labels, matching how the result view counts them. Other links are left out,
+ * as they are from the result view's publication count.
+ *
+ * @param edge - The canvas edge, or anything carrying its publications and trials.
+ * @returns The distinct publication, clinical trial, and drug label counts.
+ */
+export const getEvidenceCountsFromCanvasEdge = (
+  edge: { publications?: ResultEdge['publications']; trials?: string[] },
+): { pubCount: number; ctCount: number; drugLabelCount: number } => {
+  const acc = createEvidenceAccumulator();
+  addEdgePublications(null, { publications: edge.publications ?? {} }, acc);
+  return { pubCount: acc.pubs.size, ctCount: new Set(edge.trials ?? []).size, drugLabelCount: acc.drugLabels.size };
+};
+
+/**
  * Returns a string label that represents the provided ResultEdge object.  
  *
  * @param {ResultSet} resultSet - ResultSet object.
@@ -223,16 +297,6 @@ export const getUrlByType = (publicationID: string, type: string): string => {
  * @returns {string} - A label containing the subject node name, predicate, and object node name
  * separated by pipe characters. 
  */
-export const getEvidenceCountsFromCanvasEdge = (
-  edge: { publications?: Record<string, unknown[]>; trials?: unknown[] },
-): { pubCount: number; ctCount: number } => {
-  let pubCount = 0;
-  for (const entries of Object.values(edge.publications ?? {})) {
-    pubCount += entries.length;
-  }
-  return { pubCount, ctCount: edge.trials?.length ?? 0 };
-};
-
 export const getFormattedEdgeLabel = (resultSet: ResultSet, edge: ResultEdge): string => {
   const subjectNode = getNodeById(resultSet, edge.subject);
   const subjectNodeName = (!!subjectNode) ? subjectNode.names[0] : "";
@@ -267,9 +331,9 @@ export const formatEvidenceEdgeLabel = (
  *
  * @param {string} pubID - The publication ID to look for.
  * @param {ResultEdge} edge - The edge whose publications should be searched.
- * @returns {{id: string; support: PublicationSupport;} | false} - The matching publication entry, or false if none is found.
+ * @returns {{id: string; support: PublicationSupport | null;} | false} - The matching publication entry, or false if none is found.
  */
-export const findPublicationOnEdge = (pubID: string, edge: ResultEdge): {id: string; support: PublicationSupport;} | false => {
+export const findPublicationOnEdge = (pubID: string, edge: ResultEdge): {id: string; support: PublicationSupport | null;} | false => {
   for (const pubTypeArr of Object.values(edge.publications)) {
     const match = pubTypeArr.find(publication => publication.id === pubID);
     if (match) return match;
@@ -359,7 +423,7 @@ export const checkForEdgeMatch = (edgeOne: ResultEdge | null, edgeTwo: ResultEdg
  */
 export const updateJournal = (element: PublicationObject, data: PubmedMetadataMap) => {
   if(!element.journal && element.id)
-    element.journal = capitalizeAllWords(data[element.id].journal_name);
+    element.journal = capitalizeAllWords(data[element.id]?.journal_name ?? '');
 }
 
 /**
@@ -370,7 +434,7 @@ export const updateJournal = (element: PublicationObject, data: PubmedMetadataMa
  */
 export const updateTitle = (element: PublicationObject, data: PubmedMetadataMap) => {
   if(!element.title && element.id)
-    element.title = capitalizeAllWords(data[element.id].article_title.replace('[', '').replace(']',''));
+    element.title = capitalizeAllWords((data[element.id]?.article_title ?? '').replace('[', '').replace(']',''));
 }
 
 /**
@@ -381,7 +445,7 @@ export const updateTitle = (element: PublicationObject, data: PubmedMetadataMap)
  */
 export const updateSnippet = (element: PublicationObject, data: PubmedMetadataMap) => {
   if(!element.snippet && element.id)
-    element.snippet = data[element.id].abstract;
+    element.snippet = data[element.id]?.abstract ?? '';
 }
 
 /**
@@ -392,7 +456,7 @@ export const updateSnippet = (element: PublicationObject, data: PubmedMetadataMa
  */
 export const updatePubdate = (element: PublicationObject, data: PubmedMetadataMap) => {
   if(!element.pubdate && element.id) {
-    let year = (data[element.id].pub_year) ? data[element.id].pub_year: "0";
+    const year = data[element.id]?.pub_year || "0";
     element.pubdate = year;
   }
 }
@@ -456,7 +520,7 @@ const publicationObjectFromRef = (
     source: getPublicationSource(null, pubEntry.infores, edge, provenanceCatalog),
     support: pubEntry.support || null,
     type,
-    url: getUrlByType(pubEntry.id, type),
+    url: resolveEvidenceUrl(pubEntry.id, getUrlByType(pubEntry.id, type)),
   };
 };
 
@@ -501,7 +565,7 @@ export const flattenPublicationObject = (
           source: getPublicationSource(resultSet, pubEntry.infores, edge),
           support: pub.support || null,
           type: pub.type,
-          url: pub.url
+          url: resolveEvidenceUrl(pubEntry.id, pub.url),
         });
       } else {
         pubArray.push(publicationObjectFromRef(pubEntry, kl, edge, provenanceCatalog));
@@ -533,3 +597,162 @@ export const flattenTrialObject = (resultSet: ResultSet | null, trialIDs: string
 
   return trialArray;
 }
+
+// The one source clinical trials are attributed to
+const CLINICAL_TRIALS_SOURCE_INFORES = 'infores:multiomics-clinicaltrials';
+
+/**
+ * The source to credit for an edge's clinical trials. Trials carry no source of their own, and an
+ * edge's other sources say nothing about where its trials came from, so trials are credited to
+ * the Multiomics ClinicalTrials KP when it is one of the edge's sources and to nothing otherwise.
+ * A compressed edge keeps only its base edge's trials while merging in the provenance of the edges
+ * compressed into it, so the base edge is looked up again to leave those other edges' sources out.
+ *
+ * @param {ResultSet | null} resultSet - The dataset containing the edge, if any.
+ * @param {ResultEdge} edge - The selected edge.
+ * @param {Record<string, ProvenanceCatalogEntry>} [provenanceCatalog] - Infores catalog entries used to name sources when there is no result set.
+ * @returns {Provenance[]} - The clinical trials source, or nothing when the edge has no trials or is not sourced from it.
+ */
+export const getTrialSources = (
+  resultSet: ResultSet | null,
+  edge: ResultEdge,
+  provenanceCatalog?: Record<string, ProvenanceCatalogEntry>,
+): Provenance[] => {
+  if (!edge.trials?.length) return [];
+  const ownEdge = resultSet?.data.edges[edge.id];
+  return getEdgeProvenance(resultSet, ownEdge ?? edge, provenanceCatalog)
+    .filter(source => source.infores === CLINICAL_TRIALS_SOURCE_INFORES);
+};
+
+/**
+ * A link-only piece of evidence, as shown in the Drug Labels and Miscellaneous sections.
+ */
+export interface FormattedMiscEvidence {
+  id: string;
+  url: string;
+}
+
+/**
+ * Formats the misc evidence by removing duplicates and adding the id to the url.
+ * If no url, get the url from the source
+ * If item with that source url already exists, don't add it
+ * @param miscEvidence {PublicationObject[]} - The misc evidence to format
+ * @returns {FormattedMiscEvidence[]} - The formatted misc evidence
+ */
+export const formatMiscEvidence = (miscEvidence: PublicationObject[]): FormattedMiscEvidence[] => {
+  const seen = new Set<string>();
+  const formattedMiscEvidence: FormattedMiscEvidence[] = [];
+
+  for (const item of miscEvidence) {
+    const url = item.url || item.source?.url || '';
+    if (!url || seen.has(url)) continue;
+
+    seen.add(url);
+    formattedMiscEvidence.push({
+      id: item.id || url,
+      url,
+    });
+  }
+
+  return formattedMiscEvidence;
+};
+
+export interface GroupedSource {
+  name: string;
+  wiki?: string;
+  urls: string[];
+  infores: string[];
+  knowledgeLevels: string[];
+}
+
+const addUnique = (list: string[], value: string | null | undefined): void => {
+  if (value && !list.includes(value)) list.push(value);
+};
+
+/**
+ * Collapses databases (knowledge sources) that share a name into one entry, keeping every
+ * distinct URL, infores id, and knowledge level. Sources without a name are dropped.
+ */
+export const groupSourcesByName = (sources: Provenance[]): GroupedSource[] => {
+  const byName = new Map<string, GroupedSource>();
+
+  for (const src of sources) {
+    const key = src.name?.trim();
+    if (!key) continue;
+
+    let group = byName.get(key);
+    if (!group) {
+      group = { name: key, urls: [], infores: [], knowledgeLevels: [] };
+      byName.set(key, group);
+    }
+
+    if (!group.wiki && src.wiki) group.wiki = src.wiki;
+    addUnique(group.knowledgeLevels, src.knowledge_level);
+    addUnique(group.urls, src.url);
+    addUnique(group.infores, src.infores);
+  }
+
+  return Array.from(byName.values());
+};
+
+/**
+ * An edge's evidence in the form the evidence view shows and exports: drug label and
+ * miscellaneous links deduplicated by URL, and databases (knowledge sources) grouped by name.
+ */
+export interface EdgeEvidence {
+  publications: PublicationObject[];
+  clinicalTrials: TrialObject[];
+  drugLabels: FormattedMiscEvidence[];
+  miscEvidence: FormattedMiscEvidence[];
+  sources: GroupedSource[];
+}
+
+/**
+ * Derives the displayable evidence for an edge from its raw collections, so the
+ * sections and the CSV export all work from the same lists.
+ */
+export const buildEdgeEvidence = (raw: {
+  publications: PublicationObject[];
+  clinicalTrials: TrialObject[];
+  drugLabels: PublicationObject[];
+  miscEvidence: PublicationObject[];
+  sources: Provenance[];
+}): EdgeEvidence => ({
+  publications: raw.publications,
+  clinicalTrials: raw.clinicalTrials,
+  drugLabels: formatMiscEvidence(raw.drugLabels),
+  miscEvidence: formatMiscEvidence(raw.miscEvidence),
+  sources: groupSourcesByName(raw.sources),
+});
+
+/** True when the edge has at least one piece of evidence to show or export. */
+export const hasEdgeEvidence = (evidence: EdgeEvidence): boolean =>
+  evidence.publications.length > 0
+  || evidence.clinicalTrials.length > 0
+  || evidence.drugLabels.length > 0
+  || evidence.miscEvidence.length > 0
+  || evidence.sources.length > 0;
+
+/**
+ * The edge's own supporting text for a publication, or null when the edge has
+ * none worth showing. Support with blank text counts as missing, so callers
+ * fall back to the publication's snippet instead of showing nothing.
+ */
+export const getPublicationEdgeSupport = (
+  pub: PublicationObject,
+  edge: ResultEdge | null,
+): PublicationSupport | null => {
+  const matchingEdgePub = pub.id && edge ? findPublicationOnEdge(pub.id, edge) : false;
+  if (!matchingEdgePub || !matchingEdgePub.support?.text.trim())
+    return null;
+  return matchingEdgePub.support;
+};
+
+/**
+ * Plain-text snippet for a publication, matching PublicationRow: prefer the
+ * edge's support text, otherwise fall back to the publication snippet.
+ */
+export const getPublicationDisplaySnippet = (
+  pub: PublicationObject,
+  edge: ResultEdge | null,
+): string => getPublicationEdgeSupport(pub, edge)?.text ?? pub.snippet ?? '';

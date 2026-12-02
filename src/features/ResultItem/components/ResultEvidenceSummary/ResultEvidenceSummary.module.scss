@@ -1,0 +1,15 @@
+@use "@/assets/styles/variables" as *;
+
+.evidenceContainer, .pathsContainer {
+  display: flex;
+  align-items: flex-start;
+  min-width: 0;
+}
+.pathsContainer {
+  // Centers the path count on the evidence bar beside it
+  line-height: $m;
+}
+.pathsNum {
+  font-size: $bodyTwoSize;
+  color: $black;
+}

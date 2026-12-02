@@ -66,6 +66,14 @@ const ENTITY_URL_CONFIGS: EntityUrlConfig[] = [
   { pattern: 'UNII', urlTemplate: (id) => `https://precision.fda.gov/uniisearch/srs/unii/${id.replace('UNII:', '')}`, org: 'UNII' },
   { pattern: 'MESH', urlTemplate: (id) => `https://www.ncbi.nlm.nih.gov/mesh/?term=${id.replace('MESH:', '')}`, org: 'MeSH' },
   { pattern: 'GO', urlTemplate: (id) => `https://www.ebi.ac.uk/QuickGO/GTerm?id=${id}`, org: 'GO' },
+  {
+    pattern: 'UBERON:',
+    urlTemplate: (id: string) => {
+      const iri = `http://purl.obolibrary.org/obo/${id.toUpperCase().replace(':', '_')}`;
+      return `https://www.ebi.ac.uk/ols4/ontologies/uberon/classes/${encodeURIComponent(encodeURIComponent(iri))}`;
+    },
+    org: 'Uberon (EBI OLS)',
+  }
 ];
 
 export const getUrlAndOrg = (id: string): (string | null)[] => {
@@ -89,10 +97,10 @@ export const getEntityLink = (id: string, className: string, queryType: QueryTyp
 };
 
 export const getMoreInfoLink = (id: string, className: string): ReactNode | null => {
-  return generateEntityLink(id, className, () => { return ' '});
+  return generateEntityLink(id, className, () => { return ' '}, true);
 };
 
-export const generateEntityLink = (id: string, className: string, linkTextGenerator: (org: string | null) => string, useIcon = true): ReactNode | null => {
+export const generateEntityLink = (id: string, className: string, linkTextGenerator: (org: string | null) => string, useIcon = false): ReactNode | null => {
   const [url, org] = getUrlAndOrg(id);
   const linkText = linkTextGenerator(org);
 

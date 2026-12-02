@@ -1,3 +1,4 @@
+import { resolveEvidenceUrl } from '@/features/Evidence/types/checkers';
 import { ResultSet, Result, ResultNode, ResultEdge, Path } from "@/features/ResultList/types/results.d";
 import { getNodeSpecies, getEdgeProvenance, getPublicationSource } from "@/features/ResultList/slices/resultsSlice";
 import { PublicationObject, TrialObject } from "@/features/Evidence/types/evidence";
@@ -16,6 +17,7 @@ import {
 } from "@/features/ResultDownload/types/download.d";
 import { exportToCSV } from "@/features/Core/utils/csvUtils";
 import { triggerDownload, sanitizeForFilename } from '@/features/Core/utils/fileDownloadUtils';
+import { getLocalDateStamp } from '@/features/Core/utils/dateHelpers';
 import { replaceTreatWithImpact } from '@/features/Core/utils/stringFormatters';
 import { displayScore } from "@/features/ResultList/utils/scoring";
 import { trackEvent } from '@/features/Analytics/utils/dataLayer';
@@ -78,6 +80,30 @@ export const getScopeCounts = (
 };
 
 /**
+ * Adds the publications and trials an edge references to the given collections.
+ */
+const collectEdgeEvidence = (
+  edge: ResultEdge,
+  resultSet: ResultSet,
+  publications: { [key: string]: PublicationObject },
+  trials: { [key: string]: TrialObject }
+): void => {
+  // edge.publications structure: { [groupingKey]: Array<{id: string, support: ...}> }
+  // The actual publication IDs are in the nested array elements
+  for (const pubRef of Object.values(edge.publications ?? {}).flat()) {
+    if (pubRef.id && resultSet.data.publications[pubRef.id]) {
+      publications[pubRef.id] = resultSet.data.publications[pubRef.id];
+    }
+  }
+
+  for (const trialId of edge.trials ?? []) {
+    if (resultSet.data.trials[trialId]) {
+      trials[trialId] = resultSet.data.trials[trialId];
+    }
+  }
+};
+
+/**
  * Collects all related entities (nodes, edges, paths, publications, trials)
  * referenced by the selected results
  */
@@ -122,28 +148,7 @@ export const collectRelatedEntities = (
           processedEdgeIds.add(elementId);
           const edge = resultSet.data.edges[elementId];
           edges[elementId] = edge;
-
-          // Collect publications from edge
-          // edge.publications structure: { [groupingKey]: Array<{id: string, support: ...}> }
-          // The actual publication IDs are in the nested array elements
-          if (edge.publications) {
-            Object.values(edge.publications).forEach(pubArray => {
-              pubArray.forEach(pubRef => {
-                if (pubRef.id && resultSet.data.publications[pubRef.id]) {
-                  publications[pubRef.id] = resultSet.data.publications[pubRef.id];
-                }
-              });
-            });
-          }
-
-          // Collect trials from edge
-          if (edge.trials) {
-            edge.trials.forEach(trialId => {
-              if (resultSet.data.trials[trialId]) {
-                trials[trialId] = resultSet.data.trials[trialId];
-              }
-            });
-          }
+          collectEdgeEvidence(edge, resultSet, publications, trials);
         }
       }
     });
@@ -236,7 +241,7 @@ const cleanPath = (path: Path, pathId: string): ExportedPath => ({
  */
 const cleanPublication = (pub: PublicationObject, pubId: string, resultSet: ResultSet): ExportedPublication => ({
   id: pub.id || pubId,
-  url: pub.url,
+  url: resolveEvidenceUrl(pub.id || pubId, pub.url),
   source: pub.source ?? getPublicationSource(resultSet, pub.infores?.[0]),
   support: pub.support,
   knowledgeLevel: pub.knowledgeLevel,
@@ -332,7 +337,7 @@ export const exportToJSON = (exportedResultSet: ExportedResultSet): string => {
  * Generates a filename for the export
  */
 export const generateFilename = (scope: DownloadScope, format: ExportFormat, queryTitle?: string): string => {
-  const date = new Date().toISOString().split('T')[0];
+  const date = getLocalDateStamp();
   const sanitizedTitle = queryTitle ? sanitizeForFilename(queryTitle) : '';
   const titlePart = sanitizedTitle ? `${sanitizedTitle}` : '';
   return `${titlePart}_${scope}_results_${date}.${format}`;

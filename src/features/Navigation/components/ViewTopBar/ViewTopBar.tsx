@@ -1,7 +1,9 @@
-import { FC, useMemo } from 'react';
+import { FC, ReactNode, useId, useMemo } from 'react';
 import styles from './ViewTopBar.module.scss';
 import Breadcrumbs from '@/features/Navigation/components/Breadcrumbs/Breadcrumbs';
 import Button from '@/features/Core/components/Button/Button';
+import DividerVert from '@/features/Core/components/DividerVert/DividerVert';
+import Tooltip from '@/features/Core/components/Tooltip/Tooltip';
 import FolderPlusIcon from '@/assets/icons/projects/folderplus2.svg?react';
 import ShareIcon from '@/assets/icons/buttons/Share.svg?react';
 import { useUser } from '@/features/UserAuth/utils/userApi';
@@ -13,8 +15,17 @@ import { useOptionalResultListContext } from '@/features/ResultList/context/Resu
 import { useMatches } from 'react-router-dom';
 import { BreadcrumbHandle } from '@/features/Navigation/types/navigation.d';
 
-const ViewTopBar: FC = () => {
+interface ViewTopBarProps {
+  /** Previous/next control for the view, rendered first and set apart from the other buttons by a rule. */
+  stepper?: ReactNode;
+  /** View-specific actions, rendered to the left of the share button. */
+  actions?: ReactNode;
+}
+
+const ViewTopBar: FC<ViewTopBarProps> = ({ stepper, actions }) => {
   const resultListContext = useOptionalResultListContext();
+  // Generated because a hidden view can keep its own top bar mounted beside the visible one.
+  const shareTooltipId = useId();
 
   const config = useSelector(currentConfig);
   const [user, userLoading] = useUser();
@@ -46,10 +57,10 @@ const ViewTopBar: FC = () => {
   return (
     <div className={styles.viewTopBar}>
       <Breadcrumbs hideBaseView={false} />
-      {resultListContext && (
+      {(resultListContext || stepper || actions) && (
         <div className={styles.buttons}>
           {
-            showAddToProjectButton &&
+            resultListContext && showAddToProjectButton &&
             <Button
               variant="secondary"
               handleClick={handleAddToProject}
@@ -61,7 +72,26 @@ const ViewTopBar: FC = () => {
               Project
             </Button>
           }
-          <Button variant="secondary" handleClick={() => resultListContext.setShareModalOpen(true)} className={styles.shareButton} small iconLeft={<ShareIcon/>} iconOnly/>
+          {stepper}
+          {stepper && (actions || resultListContext) && <DividerVert className={styles.rule} />}
+          {actions}
+          {resultListContext && (
+            <>
+              <Button
+                variant="secondary"
+                handleClick={() => resultListContext.setShareModalOpen(true)}
+                className={styles.shareButton}
+                ariaLabel="Share"
+                dataTooltipId={shareTooltipId}
+                small
+                iconLeft={<ShareIcon/>}
+                iconOnly
+              />
+              <Tooltip id={shareTooltipId}>
+                <span>Share a link to this view</span>
+              </Tooltip>
+            </>
+          )}
         </div>
       )}
     </div>
