@@ -1,52 +1,28 @@
 @use "@/assets/styles/variables" as *;
 
-.resultItemSummaryModalContainer {
-  top: calc($xxl + $m);
-  bottom: $m;
-  transform: translateX(-50%);
+// The modal is mounted already open, so the opacity transition it normally fades in with has
+// nothing to start from; this stands in for it.
+.window {
+  animation: fadeIn .25s ease;
 }
 
-.content {
+@keyframes fadeIn {
+  from {
+    opacity: 0;
+  }
+}
+
+// Sized to its content up to the modal's max height; past that only the summary text
+// scrolls, so the heading and the footer controls stay in view.
+.container {
   display: flex;
   flex-direction: column;
-  min-height: 400px;
-  gap: $m;
+  width: 720px;
+  overflow: hidden;
 }
 
-.error {
-  color: $red;
-}
-
-.summary {
-  color: $black;
-  p, a, li, ul, ol, span, mark, strong, i, em, b, u, s, code {
-    font-size: $bodyTwoSize;
-  }
-}
-
-.header {
+.inner {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  border-bottom: 1px solid $midGray;
-  width: fit-content;
-  padding-right: $m;
-  .title {
-    margin: 0 0 $xs;
-    color: $purpleOne;
-  }
-  .resultName {
-    font-weight: 400;
-    color: $black;
-    font-size: $h4Size;
-  }
-}
-
-.clearButton {
-  margin-top: $s;
-  width: 100%;
-}
-
-.streamingIcon {
-  margin: 0 auto;
+  flex-direction: column;
+  min-height: 0;
 }

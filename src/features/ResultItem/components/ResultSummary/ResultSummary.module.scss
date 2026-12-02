@@ -1,0 +1,141 @@
+@use "@/assets/styles/variables" as *;
+
+.resultSummary {
+  display: flex;
+  flex-direction: column;
+  gap: $s;
+  min-height: 0;
+  color: $black;
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: $xxs;
+  .title {
+    margin: 0;
+  }
+  // The modal's close button sits over the top right corner.
+  .modal & {
+    padding-right: $l;
+  }
+}
+
+.subject {
+  margin: 0;
+  font-size: $bodyOneSize;
+  color: $darkGray;
+  .resultName, .diseaseName {
+    font-size: inherit;
+    font-weight: 600;
+    color: $black;
+  }
+}
+
+// Inline, the tag leads the subject line instead of trailing a heading.
+.resultSummary .inlineTag .inlineTagLabel {
+  margin-left: 0;
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: $s;
+  .modal & {
+    flex: 1 1 auto;
+    min-height: 120px;
+    overflow-y: auto;
+    // Keeps the scrollbar off the text.
+    padding-right: $xs;
+  }
+}
+
+.status {
+  display: flex;
+  align-items: center;
+  gap: $xs;
+  margin: 0;
+  font-size: $bodyTwoSize;
+  color: $darkGray;
+  .statusIcon {
+    margin: 0;
+  }
+}
+
+.error {
+  border-color: $red;
+  background-color: $lightRed;
+  > span {
+    color: $black;
+  }
+}
+
+.reasoning {
+  .reasoningToggle {
+    width: fit-content;
+    padding: 0;
+    // Lines the label up with the text below it, past the label's own padding.
+    margin: 0 0 0 (-$xxs);
+    svg {
+      transition: $defaultAnim;
+    }
+    &.open svg {
+      transform: rotate(180deg);
+    }
+  }
+  .reasoningText {
+    margin-top: $xs;
+    padding: $xs $s;
+    border-left: 2px solid $midGray;
+    color: $darkGray;
+    font-size: $bodyTwoSize;
+    line-height: 1.6;
+    // The text arrives as bare text nodes mixed with inline tags, so the size is set once here.
+    * {
+      font-size: inherit;
+      line-height: inherit;
+    }
+  }
+}
+
+.summary {
+  font-size: $bodyOneSize;
+  line-height: 1.6;
+  * {
+    font-size: inherit;
+    line-height: inherit;
+  }
+}
+
+.skeleton {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.footer {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: $m;
+  padding-top: $s;
+  border-top: 1px solid $midGray;
+  .disclaimer {
+    margin: 0;
+    font-size: $captionSize;
+    line-height: 1.5;
+    color: $darkGray;
+    .generatedDate {
+      font-size: inherit;
+      white-space: nowrap;
+    }
+  }
+  .actions {
+    display: flex;
+    gap: $xs;
+    flex-shrink: 0;
+    button {
+      margin: 0;
+    }
+  }
+}
