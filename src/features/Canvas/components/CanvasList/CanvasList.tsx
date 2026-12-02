@@ -95,7 +95,7 @@ const CanvasList = () => {
             className={styles.createButton}
             variant="textOnly"
           >
-            Create New Canvas
+            New Canvas
           </Button>
           <Tabs
             handleTabSelection={() => {}}
