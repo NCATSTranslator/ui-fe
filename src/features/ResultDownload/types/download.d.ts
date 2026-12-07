@@ -1,4 +1,4 @@
-import { Provenance, KnowledgeLevel, PublicationSupport } from "@/features/Evidence/types/evidence";
+import { DrugLabelObject, Provenance, KnowledgeLevel, PublicationSupport } from "@/features/Evidence/types/evidence";
 import { Species } from "@/features/ResultList/types/results.d.ts";
 
 export type DownloadScope = 'full' | 'filtered' | 'bookmarked';
@@ -38,6 +38,7 @@ export interface ExportedEdge {
   provenance: Provenance[];
   publications: { [key: string]: { id: string; support: PublicationSupport | null }[] };
   trials: string[];
+  drug_labels: string[];
   aras: string[];
   description?: string | null;
 }
@@ -104,6 +105,7 @@ export interface ExportedResultSet {
   paths: { [key: string]: ExportedPath };
   publications: { [key: string]: ExportedPublication };
   trials: { [key: string]: ExportedTrial };
+  drug_labels: { [key: string]: DrugLabelObject };
 }
 
 /**
