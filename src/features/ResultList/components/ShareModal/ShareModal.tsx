@@ -9,6 +9,7 @@ import { AutocompleteItem } from "@/features/Query/types/querySubmission";
 import { currentConfig } from "@/features/UserAuth/slices/userSlice";
 import { useSelector } from "react-redux";
 import { trackEvent } from "@/features/Analytics/utils/dataLayer";
+import { useCopyToClipboard } from "@/features/Core/hooks/useCopyToClipboard";
 import { FILTER_URL_PARAM, encodeFilterUrlState } from "@/features/ResultFiltering/utils/filterUrlState";
 import { useOptionalResultListContext } from "@/features/ResultList/context/ResultListContext";
 
@@ -55,6 +56,7 @@ interface ShareModalProps {
 
 const ShareModal: FC<ShareModalProps> = ({ isOpen, onClose, qid, label = null, nodeID = null, typeID = null, shareResultID = null }) => {
   const config = useSelector(currentConfig);
+  const { copy } = useCopyToClipboard();
   const decodedParams = getDecodedParams();
   const { resultId: routeResultId, nodeId, edgeId } = useParams();
   // Live filters when opened from the result list; a share from elsewhere (e.g. a project) has none to carry.
@@ -117,8 +119,8 @@ const ShareModal: FC<ShareModalProps> = ({ isOpen, onClose, qid, label = null, n
 
   const handleCopyLink = useCallback(() => {
     trackEvent('share_link_copied', { share_scope: shareContext });
-    navigator.clipboard.writeText(shareURL);
-  }, [shareURL, shareContext]);
+    void copy(shareURL);
+  }, [copy, shareURL, shareContext]);
 
   const { heading, body } = SHARE_CONTENT[shareContext];
 

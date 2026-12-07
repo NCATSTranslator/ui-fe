@@ -7,6 +7,7 @@ import TrashIcon from '@/assets/icons/buttons/Trash.svg?react';
 import { ApiKey } from '@/features/UserAuth/types/user';
 import { createUserApiKey, getUserApiKeys, revokeUserApiKey } from '@/features/UserAuth/utils/userApi';
 import { getFormattedDate } from '@/features/Core/utils/dateHelpers';
+import { useCopyToClipboard } from '@/features/Core/hooks/useCopyToClipboard';
 import { apiKeyCreatedToast, apiKeyCopiedToast, apiKeyRevokedToast, errorToast } from '@/features/Core/utils/toastMessages';
 
 const MAX_KEY_NAME_LENGTH = 128;
@@ -24,6 +25,7 @@ const ApiKeysPanel: FC = () => {
   // The one and only time we ever hold a raw key: shown until dismissed, never refetchable.
   const [newKey, setNewKey] = useState<string | null>(null);
   const [pendingRevokeId, setPendingRevokeId] = useState<string | null>(null);
+  const { copy } = useCopyToClipboard();
 
   const loadKeys = useCallback(async () => {
     try {
@@ -61,13 +63,8 @@ const ApiKeysPanel: FC = () => {
 
   const handleCopy = async () => {
     if (!newKey) return;
-    try {
-      await navigator.clipboard.writeText(newKey);
-      apiKeyCopiedToast();
-    } catch (error) {
-      console.error('Failed to copy API key:', error);
-      errorToast('Failed to copy the key. Select it and copy manually.');
-    }
+    if (await copy(newKey)) apiKeyCopiedToast();
+    else errorToast('Failed to copy the key. Select it and copy manually.');
   };
 
   const handleRevoke = async (keyId: string) => {

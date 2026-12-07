@@ -1,8 +1,8 @@
 import { useCallback } from "react";
 import { useQueries, UseQueryResult } from "@tanstack/react-query";
+import { getClinicalTrialUrl } from "@/features/Core/utils/sourceLinks";
 
 const CLINICAL_TRIALS_API = "https://clinicaltrials.gov/api/v2/studies";
-const CLINICAL_TRIALS_URL = "https://clinicaltrials.gov/study";
 
 const METADATA_FIELDS = [
   "BriefTitle",
@@ -59,7 +59,7 @@ const emptyClinicalTrialMeta = (nctId: string): ClinicalTrialMeta => ({
   nctId,
   title: null,
   year: null,
-  url: `${CLINICAL_TRIALS_URL}/${nctId}`,
+  url: getClinicalTrialUrl(nctId),
   startDate: null,
   phases: [],
   phase: 0,
@@ -94,7 +94,7 @@ const parseClinicalTrialMetadata = (
     nctId,
     title: asString(getPath(protocol, ['identificationModule', 'briefTitle'])),
     year: lastUpdateDate ? lastUpdateDate.split("-")[0] : null,
-    url: `${CLINICAL_TRIALS_URL}/${nctId}`,
+    url: getClinicalTrialUrl(nctId),
     startDate: asString(getPath(protocol, ['statusModule', 'startDateStruct', 'date'])),
     phases,
     phase: parsePhaseNumber(phases),

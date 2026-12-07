@@ -48,7 +48,7 @@
   flex-shrink: 0;
   // Below its breakpoint ResultItemInteractables collapses into a single menu icon.
   @media (max-width: 1239px) {
-    > :last-child {
+    > :not(:first-child) {
       display: none;
     }
   }

@@ -3,6 +3,7 @@
 import { PublicationObject, RawPublicationList, TrialObject, PubmedMetadataMap, PublicationSupport, ProvenanceCatalogEntry, Provenance } from "@/features/Evidence/types/evidence";
 import { classifyEvidenceLink, EvidenceLinkKind, isDrugLabelUrl, isPublication, resolveEvidenceUrl } from "@/features/Evidence/types/checkers";
 import { capitalizeAllWords } from '@/features/Core/utils/stringFormatters';
+import { getClinicalTrialUrl, getPmcUrl, getPubmedUrl } from '@/features/Core/utils/sourceLinks';
 import { getNodeById, getEdgeById, getEdgeProvenance, getPubById, getPathById, getTrialById, getPublicationSource } from "@/features/ResultList/slices/resultsSlice";
 import { ResultSet, ResultEdge, ResultNode, Result, Path } from "@/features/ResultList/types/results.d";
 import { EvidenceCountsContainer } from "@/features/Evidence/types/evidence";
@@ -257,13 +258,13 @@ export const getUrlByType = (publicationID: string, type: string): string => {
   let url;
   switch (type) {
     case "PMID":
-      url = `http://www.ncbi.nlm.nih.gov/pubmed/${publicationID.replace("PMID:", "")}`;
+      url = getPubmedUrl(publicationID);
       break;
     case "PMC":
-      url = `https://www.ncbi.nlm.nih.gov/pmc/articles/${publicationID.replace(":", "")}`;
+      url = getPmcUrl(publicationID);
       break;
     case "NCT":
-      url = `https://clinicaltrials.gov/ct2/show/${publicationID.replace("clinicaltrials", "").replace(":", "")}`
+      url = getClinicalTrialUrl(publicationID);
       break;
     default:
       url = publicationID;
@@ -492,18 +493,15 @@ export const getKnowledgeLevelString = (knowledgeLevel: string): string => {
  */
 export const generatePubmedURL = (id: string): string => {
   if(id.includes("PMC"))
-    return `https://pmc.ncbi.nlm.nih.gov/articles/${id}`;
+    return getPmcUrl(id);
   if(id.includes("PMID"))
-    return `http://www.ncbi.nlm.nih.gov/pubmed/${id.replace("PMID:", "")}`;
+    return getPubmedUrl(id);
 
   return "";
 }
 
 const buildTrialUrl = (id: string): string => {
-  const nctMatch = id.match(/NCT\d+/i);
-  if (nctMatch) {
-    return `https://clinicaltrials.gov/study/${nctMatch[0].toUpperCase()}`;
-  }
+  if (/NCT\d+/i.test(id)) return getClinicalTrialUrl(id);
   return getUrlByType(id, getTypeFromPub(id));
 };
 
