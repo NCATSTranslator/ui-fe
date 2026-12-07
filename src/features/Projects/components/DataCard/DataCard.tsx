@@ -29,10 +29,11 @@ interface DataCardProps {
   bookmarksCount?: number;
   notesCount?: number;
   objectCountLabel?: string;
-  relationshipCountLabel?: string;
   queryCount?: number;
   queryType?: QueryTypeString;
   queriesLoading?: boolean;
+  /** Optional extra text column rendered before the dates (canvas relationships, query results) */
+  extraColumnLabel?: string;
   createdTime: string;
   lastSeenTime: string;
 }
@@ -56,10 +57,10 @@ const DataCard: FC<DataCardProps> = ({
   bookmarksCount,
   notesCount,
   objectCountLabel,
-  relationshipCountLabel,
   queryCount,
   queryType,
   queriesLoading,
+  extraColumnLabel,
   createdTime,
   lastSeenTime
 }) => {
@@ -122,15 +123,15 @@ const DataCard: FC<DataCardProps> = ({
             </>
           )
         }
-        <div className={styles.queriesColumn}>
+        <div className={styles.textColumn}>
           {type === 'project' && `${queriesLoading ? '-' : queryCount || '0'} Quer${queryCount === 1 ? 'y' : 'ies'}`}
           {type === 'query' && !!queryType && queryTypeLabel}
           {type === 'canvas' && objectCountLabel}
         </div>
         {
-          type === 'canvas' && (
-            <div className={styles.queriesColumn}>
-              {relationshipCountLabel}
+          extraColumnLabel !== undefined && (
+            <div className={styles.textColumn}>
+              {extraColumnLabel}
             </div>
           )
         }

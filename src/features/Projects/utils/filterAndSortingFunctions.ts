@@ -99,6 +99,8 @@ export const sortQueries = (queries: UserQueryObject[], sortField: SortField, so
       case 'bookmarks': return query.data.bookmark_ids.length;
       case 'notes': return query.data.note_count;
       case 'queryType': return query.data.query.type;
+      // queries without a count yet sort below those with zero results
+      case 'results': return query.data.statistics.result_count ?? -1;
       case 'status': return query.status;
       default: return 0;
     }

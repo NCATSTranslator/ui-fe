@@ -59,7 +59,7 @@ export const CreateCanvasButton: FC<CreateCanvasButtonProps> = ({ className, ari
       title={title}
       iconLeft={<AddIcon />}
     >
-      Create New Canvas
+      New Canvas
     </Button>
   );
 };
