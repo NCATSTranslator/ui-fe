@@ -123,6 +123,7 @@ export type GraphSubmissionEdgeData = {
   publications: Record<string, unknown>;
   metadata: unknown;
   trials: unknown[];
+  drug_labels: unknown[];
   tags: EntityTags;
   source_time: string;
   signature: string;
