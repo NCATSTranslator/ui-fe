@@ -76,6 +76,10 @@ export type TrialObject = {
   url: string;
 }
 
+export type DrugLabelObject = {
+  url: string;
+}
+
 // Fields the service has no value for come back as empty strings or are omitted entirely.
 export type PubmedMetadata = {
   abstract?: string;

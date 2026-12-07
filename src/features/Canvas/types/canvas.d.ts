@@ -297,6 +297,7 @@ export type CanvasEdgeDetail = {
   publications: Record<string, { id: string; support: PublicationSupport; infores: string }[]>;
   metadata: EdgeMetadata | null;
   trials: string[];
+  drug_labels?: string[];
   source_time: string | null;
   tags: EntityTags;
 };

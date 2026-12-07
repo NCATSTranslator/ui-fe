@@ -19,6 +19,7 @@ const EMPTY_EDGE: ResultEdge = {
   predicate: "",
   predicate_url: "",
   description: "",
+  drug_labels: [],
   provenance: [],
   publications: {},
   signature: "",

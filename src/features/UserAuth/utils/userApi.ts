@@ -897,6 +897,7 @@ export const generateSafeResultSet = (resultSet: ResultSet, result: Result): Res
   let newSave: ResultSet = {
     status: resultSet.status,
     data: {
+      drug_labels: resultSet.data.drug_labels,
       edges: allSubgraphItems.edges,
       errors: resultSet.data.errors,
       meta: resultSet.data.meta,
@@ -917,6 +918,7 @@ export const mergeResultSets = (resultSetOne: ResultSet, resultSetTwo: ResultSet
   return {
     status: resultSetTwo.status,
     data: {
+      drug_labels: { ...resultSetOne.data.drug_labels, ...resultSetTwo.data.drug_labels },
       edges: { ...resultSetOne.data.edges, ...resultSetTwo.data.edges },
       errors: {
         "biothings-annotator": [
