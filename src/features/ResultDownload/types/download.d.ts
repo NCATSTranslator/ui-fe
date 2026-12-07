@@ -162,6 +162,10 @@ export interface DenormalizedCSVRow {
   trial_sizes: string;
   trial_start_dates: string;
   trial_statuses: string;
+
+  // Drug labels (semicolon-separated lists)
+  drug_label_ids: string;
+  drug_label_urls: string;
 }
 
 /**
