@@ -3,6 +3,7 @@ import { getPathById, getNodeById, getEdgeById } from "@/features/ResultList/sli
 import { SummaryPayload, SummaryResult, SummaryPathObject, SummaryNodeObject, SummaryEdgeObject } from "../types/summarization";
 import { QueryType } from "@/features/Query/types/querySubmission";
 import { Config } from "@/features/UserAuth/types/user";
+import { getClinicalTrialUrl, getPmcUrl, getPubmedUrl } from "@/features/Core/utils/sourceLinks";
 
 /** Query template 0 is the only one whose payload the summarizer understands. */
 const SUMMARIZABLE_QUERY_TYPE_ID = 0;
@@ -18,22 +19,42 @@ export const isResultSummaryEnabled = (
   config: Config | null,
 ): boolean => queryType?.id === SUMMARIZABLE_QUERY_TYPE_ID && !!config?.include_summarization;
 
-/** Identifiers the summarizer cites in prose, and the resource each one resolves to. */
-const CITATION_LINKS: { pattern: RegExp; href: (id: string) => string; label: (id: string) => string }[] = [
+const citationLink = (href: string, label: string): string =>
+  `<a href="${href}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+
+const digitsOf = (mention: string): string => mention.replace(/\D+/g, '');
+
+const pubmedLink = (id: string): string => citationLink(getPubmedUrl(id), `PMID:${id}`);
+
+// "PMID", "PMIDs" or "PubMed ID(s)", with an optional colon or hash before the number.
+const PMID_PREFIX = String.raw`(?:PMIDs?|PubMed\s+IDs?)\s*[:#]?\s*`;
+const PMID_PREFIX_PATTERN = new RegExp(PMID_PREFIX, 'gi');
+// One citation, or a list under a single prefix ("PMIDs 1442369, 20301421 and 31234567"). Numbers
+// after the first need seven digits or more, so a year or a count that follows a citation
+// ("PMID 1442369, 2020, in 35000 patients") is not taken for another one. Articles older than
+// about 1976 have shorter ids, and are only linked when they carry a prefix of their own.
+const PMID_PATTERN = new RegExp(
+  String.raw`\b${PMID_PREFIX}\d{1,8}(?:\s*(?:[,;]|,?\s+and\b)\s*(?:${PMID_PREFIX})?\d{7,8})*\b`,
+  'gi',
+);
+
+/** Identifiers the summarizer cites in prose, and how each mention becomes a link to its source. */
+const CITATION_LINKS: { pattern: RegExp; replace: (match: string) => string }[] = [
   {
-    pattern: /\bPMC[:\s]?(\d+)\b/g,
-    href: id => `https://www.ncbi.nlm.nih.gov/pmc/articles/PMC${id}/`,
-    label: id => `PMC${id}`,
+    pattern: /\bPMC[:\s]?\d+\b/g,
+    replace: match => {
+      const id = digitsOf(match);
+      return citationLink(getPmcUrl(id), `PMC${id}`);
+    },
   },
   {
-    pattern: /\bPMID[:\s]?(\d+)\b/g,
-    href: id => `https://pubmed.ncbi.nlm.nih.gov/${id}/`,
-    label: id => `PMID:${id}`,
+    pattern: PMID_PATTERN,
+    // Every number in the mention is cited on its own, so a list gives one link per article.
+    replace: match => match.replace(PMID_PREFIX_PATTERN, '').replace(/\d+/g, pubmedLink),
   },
   {
-    pattern: /\bNCT(\d+)\b/g,
-    href: id => `https://clinicaltrials.gov/study/NCT${id}`,
-    label: id => `NCT${id}`,
+    pattern: /\bNCT\d+\b/g,
+    replace: match => citationLink(getClinicalTrialUrl(match), match),
   },
 ];
 
@@ -49,10 +70,7 @@ export const formatSummaryText = (text: string): string => {
     .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>');
 
   return CITATION_LINKS.reduce(
-    (formatted, { pattern, href, label }) =>
-      formatted.replace(pattern, (_match, id: string) =>
-        `<a href="${href(id)}" target="_blank" rel="noopener noreferrer">${label(id)}</a>`
-      ),
+    (formatted, { pattern, replace }) => formatted.replace(pattern, match => replace(match)),
     withEmphasis
   );
 };
