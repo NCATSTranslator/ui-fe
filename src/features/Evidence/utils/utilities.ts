@@ -1,7 +1,7 @@
 //  Focus: General evidence processing and data analysis
 
 import { PublicationObject, RawPublicationList, TrialObject, PubmedMetadataMap, PublicationSupport, ProvenanceCatalogEntry, Provenance } from "@/features/Evidence/types/evidence";
-import { isPublication, resolveEvidenceUrl } from "@/features/Evidence/types/checkers";
+import { isPublication } from "@/features/Evidence/types/checkers";
 import { capitalizeAllWords } from '@/features/Core/utils/stringFormatters';
 import { getNodeById, getEdgeById, getEdgeProvenance, getPubById, getPathById, getTrialById, getPublicationSource } from "@/features/ResultList/slices/resultsSlice";
 import { ResultSet, ResultEdge, ResultNode, Result, Path } from "@/features/ResultList/types/results.d";
@@ -43,8 +43,7 @@ const toPublicationKind = (isPubmedOrPmc: boolean): PublicationKind => isPubmedO
  */
 const classifyPublicationId = (id: string): { kind: PublicationKind; url: string } => {
   const type = getTypeFromPub(id);
-  const url = resolveEvidenceUrl(id, getUrlByType(id, type));
-  return { kind: toPublicationKind(type === 'PMID' || type === 'PMC'), url };
+  return { kind: toPublicationKind(type === 'PMID' || type === 'PMC'), url: getUrlByType(id, type) };
 };
 
 const addEdgePublications = (resultSet: ResultSet | null, edge: Pick<ResultEdge, 'publications'>, acc: EvidenceAccumulator) => {
@@ -56,7 +55,7 @@ const addEdgePublications = (resultSet: ResultSet | null, edge: Pick<ResultEdge,
       const pub = resultSet ? getPubById(resultSet, pubData.id) : undefined;
       // An edge from a canvas can carry publications the loaded result set has no entry for
       const { kind, url } = pub
-        ? { kind: toPublicationKind(isPublication(pub)), url: resolveEvidenceUrl(pubData.id, pub.url) }
+        ? { kind: toPublicationKind(isPublication(pub)), url: pub.url }
         : classifyPublicationId(pubData.id);
       acc[LINK_KIND_SETS[kind]].add(url);
     }
@@ -536,7 +535,7 @@ const publicationObjectFromRef = (
     source: getPublicationSource(null, pubEntry.infores, edge, provenanceCatalog),
     support: pubEntry.support || null,
     type,
-    url: resolveEvidenceUrl(pubEntry.id, getUrlByType(pubEntry.id, type)),
+    url: getUrlByType(pubEntry.id, type),
   };
 };
 
@@ -581,7 +580,7 @@ export const flattenPublicationObject = (
           source: getPublicationSource(resultSet, pubEntry.infores, edge),
           support: pub.support || null,
           type: pub.type,
-          url: resolveEvidenceUrl(pubEntry.id, pub.url),
+          url: pub.url,
         });
       } else {
         pubArray.push(publicationObjectFromRef(pubEntry, kl, edge, provenanceCatalog));
@@ -618,7 +617,7 @@ export const flattenTrialObject = (resultSet: ResultSet | null, trialIDs: string
  * Builds the drug label evidence for a list of drug label IDs.
  *
  * Each label's link comes from the result set's drug labels. A label the result set has no entry
- * for, as for an edge on a canvas, gets the DailyMed link for the set id in its ID.
+ * for, as for an edge on a canvas, gets the DailyMed link for the set id at the end of its ID.
  *
  * @param {ResultSet | null} resultSet - The dataset containing drug label information.
  * @param {string[]} labelIDs - The drug label IDs to look up, e.g. "dailymed:<set id>".
@@ -630,7 +629,7 @@ export const flattenDrugLabels = (resultSet: ResultSet | null, labelIDs: string[
     support: null,
     type: 'dailymed',
     url: resultSet?.data.drug_labels[id]?.url
-      ?? `https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=${id.split(':')[1]}`,
+      ?? `https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=${id.split(':').pop()}`,
   }));
 
 // The one source clinical trials are attributed to

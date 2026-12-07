@@ -11,7 +11,7 @@ import { currentConfig } from "@/features/UserAuth/slices/userSlice";
 import { fetchPublicationMetadata, PUBLICATION_METADATA_FALLBACK_ENDPOINT } from "@/features/Evidence/utils/publicationMetadataApi";
 import { generatePubmedURL, updatePubdate, updateSnippet, updateJournal, updateTitle,
   flattenPublicationObject, flattenTrialObject, flattenDrugLabels, formatEvidenceEdgeLabel, getTrialSources } from "@/features/Evidence/utils/utilities";
-import { classifyEvidenceLink } from "@/features/Evidence/types/checkers";
+import { isPublication } from "@/features/Evidence/types/checkers";
 import { getEdgeProvenance } from "@/features/ResultList/slices/resultsSlice";
 import { compareByKeyLexographic } from "@/features/Core/utils/sortingFunctions";
 
@@ -265,10 +265,10 @@ export const useEvidenceData = () => {
     drugLabels: Set<PublicationObject>;
   }) => {
     const items = [...evidence.publications];
-    const pubmedItems = items.filter(item => classifyEvidenceLink(item) === 'publication');
+    const pubmedItems = items.filter(item => isPublication(item));
     const trialItems = [...evidence.trials];
     const linkItems = items
-      .filter(item => classifyEvidenceLink(item) !== 'publication')
+      .filter(item => !isPublication(item))
       .filter((v, i, a) => a.findIndex(v2 => v2.id === v.id) === i);
 
     const sortedSources = [...evidence.sources].sort(compareByKeyLexographic('name'));

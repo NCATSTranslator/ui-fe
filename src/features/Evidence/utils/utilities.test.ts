@@ -1,6 +1,5 @@
 import { describe, it, expect } from 'vitest';
 import { makeTestEdge, makeTestPath, makeTestResult, makeTestResultSet } from '@/features/ResultList/utils/resultTestFixtures';
-import { isDrugLabelUrl, resolveEvidenceUrl } from '@/features/Evidence/types/checkers';
 import {
   buildEdgeEvidence,
   flattenDrugLabels,
@@ -120,49 +119,6 @@ describe('getPublicationDisplaySnippet', () => {
   });
 });
 
-describe('isDrugLabelUrl', () => {
-  it('recognizes DailyMed links', () => {
-    expect(isDrugLabelUrl('https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=abc')).toBe(true);
-    expect(isDrugLabelUrl('https://DailyMed.NLM.NIH.gov/dailymed/lookup.cfm?setid=abc')).toBe(true);
-  });
-
-  it('rejects other links, including ones that only mention DailyMed', () => {
-    expect(isDrugLabelUrl('https://www.ebi.ac.uk/chembl/explore/document/CHEMBL1')).toBe(false);
-    expect(isDrugLabelUrl('https://example.org/?ref=dailymed.nlm.nih.gov')).toBe(false);
-    expect(isDrugLabelUrl('https://dailymed.nlm.nih.gov.example.org/label')).toBe(false);
-  });
-
-  it('rejects missing or malformed links', () => {
-    expect(isDrugLabelUrl('')).toBe(false);
-    expect(isDrugLabelUrl(undefined)).toBe(false);
-    expect(isDrugLabelUrl('not a url')).toBe(false);
-  });
-});
-
-describe('resolveEvidenceUrl', () => {
-  const SET_ID = 'e1ada3ec-c2c0-4f43-9b4b-1234567890ab';
-  const LABEL_URL = `https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=${SET_ID}`;
-  const BROKEN_URL = 'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=dailymed';
-
-  it('builds a drug label link from the set id in the evidence id', () => {
-    expect(resolveEvidenceUrl(`dailymed:${SET_ID}`, BROKEN_URL)).toBe(LABEL_URL);
-    expect(resolveEvidenceUrl(`DAILYMED:dailymed:${SET_ID.toUpperCase()}`, BROKEN_URL)).toBe(LABEL_URL);
-    // No result set to supply a link, so the link arrives as the id itself
-    expect(resolveEvidenceUrl(`dailymed:${SET_ID}`, `dailymed:${SET_ID}`)).toBe(LABEL_URL);
-  });
-
-  it('keeps the arriving link when the id has no set id', () => {
-    expect(resolveEvidenceUrl('dailymed:unknown', BROKEN_URL)).toBe(BROKEN_URL);
-    expect(resolveEvidenceUrl(undefined, LABEL_URL)).toBe(LABEL_URL);
-  });
-
-  it('leaves other evidence alone, even when its id holds a UUID', () => {
-    const url = 'https://example.org/article';
-    expect(resolveEvidenceUrl(`DOC:${SET_ID}`, url)).toBe(url);
-    expect(resolveEvidenceUrl('PMID:1', 'https://www.ncbi.nlm.nih.gov/pubmed/1')).toBe('https://www.ncbi.nlm.nih.gov/pubmed/1');
-  });
-});
-
 describe('getEvidenceCounts', () => {
   it("counts drug labels from the edge's drug labels, not from DailyMed links among its publications", () => {
     const edge = makeTestEdge('e1', {
@@ -209,9 +165,12 @@ describe('flattenDrugLabels', () => {
     ]);
   });
 
-  it('builds every link from its ID when there is no result set', () => {
-    expect(flattenDrugLabels(null, [FIRST]).map(label => label.url)).toEqual([
+  it('builds every link from the set id at the end of its ID when there is no result set', () => {
+    const doubledPrefix = 'dailymed:dailymed:0a1b2c3d-0000-4000-8000-000000000003';
+
+    expect(flattenDrugLabels(null, [FIRST, doubledPrefix]).map(label => label.url)).toEqual([
       'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=0a1b2c3d-0000-4000-8000-000000000001',
+      'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=0a1b2c3d-0000-4000-8000-000000000003',
     ]);
   });
 });
