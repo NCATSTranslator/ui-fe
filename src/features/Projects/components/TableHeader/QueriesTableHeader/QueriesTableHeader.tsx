@@ -49,7 +49,7 @@ const QueriesTableHeader = ({
             <NoteIcon />
           </SortableHeader>
         </div>
-        <div className={styles.queryTypeColumn}>
+        <div>
           <SortableHeader 
             field="queryType" 
             sortField={sortField}
@@ -59,7 +59,17 @@ const QueriesTableHeader = ({
             Query Type
           </SortableHeader>
         </div>
-        <div className={styles.createdColumn}>
+        <div>
+          <SortableHeader 
+            field="results" 
+            sortField={sortField}
+            sortDirection={sortDirection}
+            onSort={onSort}
+          >
+            Results
+          </SortableHeader>
+        </div>
+        <div>
           <SortableHeader 
             field="created" 
             sortField={sortField}
@@ -69,7 +79,7 @@ const QueriesTableHeader = ({
             Submitted
           </SortableHeader>
         </div>
-        <div className={styles.lastSeenColumn}>
+        <div>
           <SortableHeader 
             field="lastSeen" 
             sortField={sortField}
@@ -80,7 +90,7 @@ const QueriesTableHeader = ({
           </SortableHeader>
         </div>
 
-        <div className={styles.optionsColumn}></div>
+        <div></div>
       </div>
     </div>
   );

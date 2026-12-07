@@ -13,6 +13,7 @@ import FolderEmptyIcon from '@/assets/icons/projects/folderempty.svg?react';
 import ShareIcon from '@/assets/icons/buttons/Share.svg?react';
 import TrashIcon from '@/assets/icons/buttons/Trash.svg?react';
 import { getTimeRelativeDate } from '@/features/Core/utils/dateHelpers';
+import { EMPTY_VALUE_PLACEHOLDER } from "@/features/Core/utils/constants";
 import { useLocation } from "react-router-dom";
 import { useSidebar } from "@/features/Sidebar/hooks/sidebarHooks";
 import useAddToProject from "@/features/Projects/hooks/useAddToProject";
@@ -44,7 +45,9 @@ const QueryCard: FC<QueryCardProps> = ({
 
   const queryURL = useQueryLink(query);
   const queryCreatedTime = getTimeRelativeDate(new Date(query.data.time_created));
-  const queryLastSeenTime = query.data.time_viewed ? getTimeRelativeDate(new Date(query.data.time_viewed)) : "--";
+  const resultCount = query.data.statistics.result_count;
+  const resultCountLabel = resultCount === null ? EMPTY_VALUE_PLACEHOLDER : resultCount.toLocaleString();
+  const queryLastSeenTime = query.data.time_viewed ? getTimeRelativeDate(new Date(query.data.time_viewed)) : EMPTY_VALUE_PLACEHOLDER;
   
   const icon = <StatusIndicator status={query.status} />;
 
@@ -97,6 +100,7 @@ const QueryCard: FC<QueryCardProps> = ({
         createdTime={queryCreatedTime}
         lastSeenTime={queryLastSeenTime}
         queryType={query.data.query.type}
+        extraColumnLabel={resultCountLabel}
       />
     </DraggableCard>
   );
