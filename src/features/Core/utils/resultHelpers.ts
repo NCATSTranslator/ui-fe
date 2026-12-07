@@ -156,6 +156,7 @@ const mergeSamePredicateEdge = (target: ResultEdge, source: ResultEdge): void =>
   target.aras = mergeArrays(target.aras, source.aras);
   target.provenance = mergeArrays(target.provenance, source.provenance);
   target.trials = mergeArrays(target.trials, source.trials);
+  target.drug_labels = mergeArrays(target.drug_labels, source.drug_labels);
   mergePublications(target, source);
 };
 
@@ -165,15 +166,15 @@ const KNOWLEDGE_LEVEL_RANK: Record<string, number> = { trusted: 2, ml: 0 };
 const getKnowledgeLevelRank = (edge: ResultEdge): number => KNOWLEDGE_LEVEL_RANK[edge.knowledge_level] ?? 1;
 
 /**
- * Distinct publication entries plus clinical trials backing an edge. Publication entries are
- * everything listed under the edge's publications: PubMed and PMC articles, drug labels, and
- * other links alike.
+ * Distinct publication entries, clinical trials, and drug labels backing an edge. Publication
+ * entries are everything listed under the edge's publications: PubMed and PMC articles and other
+ * links alike.
  */
 const getEvidenceCount = (edge: ResultEdge): number => {
   const pubIDs = new Set<string>();
   for (const pubs of Object.values(edge.publications))
     for (const pub of pubs) pubIDs.add(pub.id);
-  return pubIDs.size + new Set(edge.trials).size;
+  return pubIDs.size + new Set(edge.trials).size + new Set(edge.drug_labels).size;
 };
 
 const getSourceCount = (edge: ResultEdge): number => new Set(edge.provenance.map(p => p.infores)).size;
