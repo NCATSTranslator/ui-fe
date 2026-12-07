@@ -1,7 +1,7 @@
 //  Focus: General evidence processing and data analysis
 
 import { PublicationObject, RawPublicationList, TrialObject, PubmedMetadataMap, PublicationSupport, ProvenanceCatalogEntry, Provenance } from "@/features/Evidence/types/evidence";
-import { classifyEvidenceLink, EvidenceLinkKind, isDrugLabelUrl, isPublication, resolveEvidenceUrl } from "@/features/Evidence/types/checkers";
+import { isPublication, resolveEvidenceUrl } from "@/features/Evidence/types/checkers";
 import { capitalizeAllWords } from '@/features/Core/utils/stringFormatters';
 import { getNodeById, getEdgeById, getEdgeProvenance, getPubById, getPathById, getTrialById, getPublicationSource } from "@/features/ResultList/slices/resultsSlice";
 import { ResultSet, ResultEdge, ResultNode, Result, Path } from "@/features/ResultList/types/results.d";
@@ -22,26 +22,29 @@ const createEvidenceAccumulator = (): EvidenceAccumulator => ({
   pubs: new Set(), cts: new Set(), sources: new Set(), misc: new Set(), drugLabels: new Set(),
 });
 
-// The set each kind of link evidence is counted in
-const LINK_KIND_SETS: Record<EvidenceLinkKind, keyof EvidenceAccumulator> = {
+/** What an entry under an edge's publications is counted as. */
+type PublicationKind = 'publication' | 'misc';
+
+// The set each kind of publication entry is counted in
+const LINK_KIND_SETS: Record<PublicationKind, keyof EvidenceAccumulator> = {
   publication: 'pubs',
-  drugLabel: 'drugLabels',
   misc: 'misc',
 };
+
+const toPublicationKind = (isPubmedOrPmc: boolean): PublicationKind => isPubmedOrPmc ? 'publication' : 'misc';
 
 /**
  * Sorts a publication id into its kind when there is no catalog entry to read its link from, as
  * for an edge on a canvas. The link is worked out from the id the same way the evidence view
  * does for such an edge, so the two agree.
  *
- * @param {string} id - The publication id, e.g. "PMID:1", "dailymed:<set id>", or a bare link.
+ * @param {string} id - The publication id, e.g. "PMID:1" or a bare link.
  * @returns The kind of evidence, and the link it is counted by.
  */
-const classifyPublicationId = (id: string): { kind: EvidenceLinkKind; url: string } => {
+const classifyPublicationId = (id: string): { kind: PublicationKind; url: string } => {
   const type = getTypeFromPub(id);
   const url = resolveEvidenceUrl(id, getUrlByType(id, type));
-  if (type === 'PMID' || type === 'PMC') return { kind: 'publication', url };
-  return { kind: isDrugLabelUrl(url) ? 'drugLabel' : 'misc', url };
+  return { kind: toPublicationKind(type === 'PMID' || type === 'PMC'), url };
 };
 
 const addEdgePublications = (resultSet: ResultSet | null, edge: Pick<ResultEdge, 'publications'>, acc: EvidenceAccumulator) => {
@@ -53,7 +56,7 @@ const addEdgePublications = (resultSet: ResultSet | null, edge: Pick<ResultEdge,
       const pub = resultSet ? getPubById(resultSet, pubData.id) : undefined;
       // An edge from a canvas can carry publications the loaded result set has no entry for
       const { kind, url } = pub
-        ? { kind: classifyEvidenceLink(pub), url: resolveEvidenceUrl(pubData.id, pub.url) }
+        ? { kind: toPublicationKind(isPublication(pub)), url: resolveEvidenceUrl(pubData.id, pub.url) }
         : classifyPublicationId(pubData.id);
       acc[LINK_KIND_SETS[kind]].add(url);
     }
@@ -64,6 +67,14 @@ const addEdgeTrials = (edge: ResultEdge, acc: EvidenceAccumulator) => {
   if (Array.isArray(edge.trials)) {
     for (const trialId of edge.trials) {
       acc.cts.add(trialId);
+    }
+  }
+};
+
+const addEdgeDrugLabels = (edge: ResultEdge, acc: EvidenceAccumulator) => {
+  if (Array.isArray(edge.drug_labels)) {
+    for (const labelId of edge.drug_labels) {
+      acc.drugLabels.add(labelId);
     }
   }
 };
@@ -86,6 +97,7 @@ const collectEvidenceFromEdge = (
 
   addEdgePublications(resultSet, resultEdge, acc);
   addEdgeTrials(resultEdge, acc);
+  addEdgeDrugLabels(resultEdge, acc);
   addEdgeSources(resultEdge, acc);
 };
 
@@ -274,19 +286,23 @@ export const getUrlByType = (publicationID: string, type: string): string => {
 
 /**
  * Counts the evidence on a canvas edge when no result set is loaded to look its publications up
- * in. Each publication is sorted by its id: PubMed and PMC ids are publications and DailyMed ids
- * or links are drug labels, matching how the result view counts them. Other links are left out,
- * as they are from the result view's publication count.
+ * in. PubMed and PMC ids under the edge's publications count as publications, matching how the
+ * result view counts them. Other links are left out, as they are from the result view's
+ * publication count. Trials and drug labels are counted from the edge's own lists.
  *
- * @param edge - The canvas edge, or anything carrying its publications and trials.
+ * @param edge - The canvas edge, or anything carrying its publications, trials, and drug labels.
  * @returns The distinct publication, clinical trial, and drug label counts.
  */
 export const getEvidenceCountsFromCanvasEdge = (
-  edge: { publications?: ResultEdge['publications']; trials?: string[] },
+  edge: { publications?: ResultEdge['publications']; trials?: string[]; drug_labels?: string[] },
 ): { pubCount: number; ctCount: number; drugLabelCount: number } => {
   const acc = createEvidenceAccumulator();
   addEdgePublications(null, { publications: edge.publications ?? {} }, acc);
-  return { pubCount: acc.pubs.size, ctCount: new Set(edge.trials ?? []).size, drugLabelCount: acc.drugLabels.size };
+  return {
+    pubCount: acc.pubs.size,
+    ctCount: new Set(edge.trials ?? []).size,
+    drugLabelCount: new Set(edge.drug_labels ?? []).size,
+  };
 };
 
 /**

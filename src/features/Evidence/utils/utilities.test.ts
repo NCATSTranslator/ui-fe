@@ -163,30 +163,29 @@ describe('resolveEvidenceUrl', () => {
 });
 
 describe('getEvidenceCounts', () => {
-  it('counts DailyMed links as drug labels rather than miscellaneous evidence', () => {
+  it("counts drug labels from the edge's drug labels, not from DailyMed links among its publications", () => {
     const edge = makeTestEdge('e1', {
       publications: {
         trusted: [
           { id: 'PMID:1', infores: 'infores:a', support: null },
-          { id: 'label1', infores: 'infores:a', support: null },
-          { id: 'label2', infores: 'infores:a', support: null },
+          { id: 'link1', infores: 'infores:a', support: null },
           { id: 'misc1', infores: 'infores:a', support: null },
         ],
       },
+      drug_labels: ['dailymed:1', 'dailymed:2'],
     });
     const resultSet = makeTestResultSet({ e1: edge });
     resultSet.data.paths = { p1: makeTestPath() };
     resultSet.data.publications = {
       'PMID:1': { support: null, type: 'PMID', url: 'https://pubmed.example/1', infores: ['infores:a'] },
-      label1: { support: null, type: 'other', url: 'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=1' },
-      label2: { support: null, type: 'other', url: 'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=2' },
+      link1: { support: null, type: 'other', url: 'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=3' },
       misc1: { support: null, type: 'other', url: 'https://misc.example/1' },
     };
 
     const counts = getEvidenceCounts(resultSet, makeTestResult('r1', { paths: ['p1'] }));
     expect(counts.publicationCount).toBe(1);
     expect(counts.drugLabelCount).toBe(2);
-    expect(counts.miscCount).toBe(1);
+    expect(counts.miscCount).toBe(2);
   });
 });
 
@@ -232,17 +231,19 @@ describe('getTrialSources', () => {
 
 describe('getEvidenceCountsFromCanvasEdge', () => {
   const ref = (id: string) => ({ id, support: null, infores: 'infores:test' });
-  const setId = '0a1b2c3d-0000-4000-8000-000000000001';
 
   it('counts publications, drug labels, and trials apart, leaving other links out', () => {
     const counts = getEvidenceCountsFromCanvasEdge({
       publications: {
-        a: [ref('PMID:1'), ref('PMC:2'), ref(`dailymed:${setId}`), ref('https://example.com/other')],
-        b: [ref('PMID:1'), ref(`DailyMed:${setId.toUpperCase()}`)],
-        c: [ref(`https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=${setId}`)],
-        d: [ref('https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=0a1b2c3d-0000-4000-8000-000000000002')],
+        a: [ref('PMID:1'), ref('PMC:2'), ref('dailymed:0a1b2c3d-0000-4000-8000-000000000003'), ref('https://example.com/other')],
+        b: [ref('PMID:1')],
       },
       trials: ['NCT1', 'NCT1', 'NCT2'],
+      drug_labels: [
+        'dailymed:0a1b2c3d-0000-4000-8000-000000000001',
+        'dailymed:0a1b2c3d-0000-4000-8000-000000000001',
+        'dailymed:0a1b2c3d-0000-4000-8000-000000000002',
+      ],
     });
     expect(counts).toEqual({ pubCount: 2, ctCount: 2, drugLabelCount: 2 });
   });
