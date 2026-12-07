@@ -65,7 +65,7 @@ const CanvasCard: FC<CanvasCardProps> = ({
         textInputRef={renameInputRef}
         type="canvas"
         objectCountLabel={getCanvasObjectCountDisplay(canvas, { singular: 'Object', plural: 'Objects' })}
-        relationshipCountLabel={getCanvasRelationshipCountDisplay(canvas, { singular: 'Relationship', plural: 'Relationships' })}
+        extraColumnLabel={getCanvasRelationshipCountDisplay(canvas, { singular: 'Relationship', plural: 'Relationships' })}
         createdTime={createdTime}
         lastSeenTime={updatedTime}
       />
