@@ -5,9 +5,10 @@ import { configureStore } from '@reduxjs/toolkit';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ReactNode, useCallback, useState } from 'react';
 import userReducer from '@/features/UserAuth/slices/userSlice';
-import { usePubmedDataFetch, usePublicationMetadataEndpoint } from '@/features/Evidence/hooks/evidenceHooks';
+import { useEvidenceData, usePubmedDataFetch, usePublicationMetadataEndpoint } from '@/features/Evidence/hooks/evidenceHooks';
 import { PUBLICATION_METADATA_FALLBACK_ENDPOINT } from '@/features/Evidence/utils/publicationMetadataApi';
 import { generatePubmedURL } from '@/features/Evidence/utils/utilities';
+import { makeTestEdge } from '@/features/ResultList/utils/resultTestFixtures';
 import type { PublicationObject, PubmedMetadataMap } from '@/features/Evidence/types/evidence';
 import type { Config, Preferences } from '@/features/UserAuth/types/user';
 
@@ -274,5 +275,34 @@ describe('usePubmedDataFetch', () => {
 
     expect(result.current.publications).toEqual(secondEdgePublications);
     expect(hookWrites.filter(written => written.some(p => p.id === 'PMID:0'))).toEqual([]);
+  });
+});
+
+describe('useEvidenceData', () => {
+  it("lists drug labels from the edge's drug labels and leaves DailyMed links among its publications as miscellaneous", () => {
+    const linkId = 'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=0a1b2c3d-0000-4000-8000-000000000003';
+    const edge = makeTestEdge('e1', {
+      publications: {
+        trusted: [
+          { id: 'PMID:1', support: null, infores: 'infores:test' },
+          { id: linkId, support: null, infores: 'infores:test' },
+        ],
+      },
+      drug_labels: ['dailymed:0a1b2c3d-0000-4000-8000-000000000001'],
+    });
+    const { result } = renderHook(() => useEvidenceData());
+
+    act(() => result.current.handleSelectedEdge(null, edge));
+
+    expect(result.current.publications.map(item => item.id)).toEqual(['PMID:1']);
+    expect(result.current.drugLabels).toEqual([
+      {
+        id: 'dailymed:0a1b2c3d-0000-4000-8000-000000000001',
+        support: null,
+        type: 'dailymed',
+        url: 'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=0a1b2c3d-0000-4000-8000-000000000001',
+      },
+    ]);
+    expect(result.current.miscEvidence.map(item => item.id)).toEqual([linkId]);
   });
 });

@@ -3,6 +3,7 @@ import { makeTestEdge, makeTestPath, makeTestResult, makeTestResultSet } from '@
 import { isDrugLabelUrl, resolveEvidenceUrl } from '@/features/Evidence/types/checkers';
 import {
   buildEdgeEvidence,
+  flattenDrugLabels,
   getEvidenceCounts,
   getEvidenceCountsFromCanvasEdge,
   getTrialSources,
@@ -186,6 +187,32 @@ describe('getEvidenceCounts', () => {
     expect(counts.publicationCount).toBe(1);
     expect(counts.drugLabelCount).toBe(2);
     expect(counts.miscCount).toBe(2);
+  });
+});
+
+describe('flattenDrugLabels', () => {
+  const FIRST = 'dailymed:0a1b2c3d-0000-4000-8000-000000000001';
+  const SECOND = 'dailymed:0a1b2c3d-0000-4000-8000-000000000002';
+
+  it("takes each label's link from the result set, building it from the ID when there is no entry", () => {
+    const resultSet = makeTestResultSet({});
+    resultSet.data.drug_labels = { [FIRST]: { url: 'https://labels.example/first' } };
+
+    expect(flattenDrugLabels(resultSet, [FIRST, SECOND])).toEqual([
+      { id: FIRST, support: null, type: 'dailymed', url: 'https://labels.example/first' },
+      {
+        id: SECOND,
+        support: null,
+        type: 'dailymed',
+        url: 'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=0a1b2c3d-0000-4000-8000-000000000002',
+      },
+    ]);
+  });
+
+  it('builds every link from its ID when there is no result set', () => {
+    expect(flattenDrugLabels(null, [FIRST]).map(label => label.url)).toEqual([
+      'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=0a1b2c3d-0000-4000-8000-000000000001',
+    ]);
   });
 });
 

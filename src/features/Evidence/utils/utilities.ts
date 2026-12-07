@@ -614,6 +614,25 @@ export const flattenTrialObject = (resultSet: ResultSet | null, trialIDs: string
   return trialArray;
 }
 
+/**
+ * Builds the drug label evidence for a list of drug label IDs.
+ *
+ * Each label's link comes from the result set's drug labels. A label the result set has no entry
+ * for, as for an edge on a canvas, gets the DailyMed link for the set id in its ID.
+ *
+ * @param {ResultSet | null} resultSet - The dataset containing drug label information.
+ * @param {string[]} labelIDs - The drug label IDs to look up, e.g. "dailymed:<set id>".
+ * @returns {PublicationObject[]} - One piece of link evidence per drug label ID.
+ */
+export const flattenDrugLabels = (resultSet: ResultSet | null, labelIDs: string[]): PublicationObject[] =>
+  labelIDs.map(id => ({
+    id,
+    support: null,
+    type: 'dailymed',
+    url: resultSet?.data.drug_labels[id]?.url
+      ?? `https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=${id.split(':')[1]}`,
+  }));
+
 // The one source clinical trials are attributed to
 const CLINICAL_TRIALS_SOURCE_INFORES = 'infores:multiomics-clinicaltrials';
 
