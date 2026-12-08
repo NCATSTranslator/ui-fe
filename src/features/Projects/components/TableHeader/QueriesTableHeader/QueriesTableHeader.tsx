@@ -61,16 +61,6 @@ const QueriesTableHeader = ({
         </div>
         <div>
           <SortableHeader 
-            field="results" 
-            sortField={sortField}
-            sortDirection={sortDirection}
-            onSort={onSort}
-          >
-            Results
-          </SortableHeader>
-        </div>
-        <div>
-          <SortableHeader 
             field="created" 
             sortField={sortField}
             sortDirection={sortDirection}

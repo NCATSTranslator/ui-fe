@@ -6,12 +6,15 @@ import SidebarCardTitle from "@/features/Sidebar/components/SidebarCardTitle/Sid
 import Button from "@/features/Core/components/Button/Button";
 import OptionsPane from "@/features/Sidebar/components/OptionsPane/OptionsPane";
 import CardWrapper from "@/features/Projects/components/CardWrapper/CardWrapper";
+import { QueryTitleSegment } from "@/features/Projects/utils/queryTitleUtils";
 
 interface SidebarCardProps {
   ignoreTitleMatch?: boolean;
   leftIcon: ReactNode;
   rightIcon?: ReactNode;
   title: string;
+  /** Optional breakdown of the title; when provided, only the term segments are bolded */
+  titleSegments?: QueryTitleSegment[];
   searchTerm?: string;
   linkTo?: string;
   linkTarget?: string;
@@ -34,6 +37,7 @@ const SidebarCard: FC<SidebarCardProps> = ({
   leftIcon,
   rightIcon,
   title,
+  titleSegments,
   searchTerm,
   linkTo,
   linkTarget,
@@ -80,6 +84,7 @@ const SidebarCard: FC<SidebarCardProps> = ({
         <SidebarCardTitle
           ignoreTitleMatch={ignoreTitleMatch}
           title={title}
+          titleSegments={titleSegments}
           searchTerm={searchTerm}
           linkTo={linkTo}
           linkTarget={linkTarget}

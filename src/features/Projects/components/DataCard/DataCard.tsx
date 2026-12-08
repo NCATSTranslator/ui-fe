@@ -9,11 +9,16 @@ import Button from "@/features/Core/components/Button/Button";
 import OptionsPane from "@/features/Sidebar/components/OptionsPane/OptionsPane";
 import { QueryTypeString } from "@/features/Projects/types/projects";
 import CardWrapper from "@/features/Projects/components/CardWrapper/CardWrapper";
+import { QueryTitleSegment } from "@/features/Projects/utils/queryTitleUtils";
 
 interface DataCardProps {
   icon: ReactNode;
   ignoreTitleMatch?: boolean;
   title: string;
+  /** Optional breakdown of the title; when provided, only the term segments are bolded */
+  titleSegments?: QueryTitleSegment[];
+  /** Optional secondary text rendered beneath the title (query result count) */
+  subtitle?: string;
   searchTerm?: string;
   linkTo?: string;
   linkTarget?: string;
@@ -32,7 +37,7 @@ interface DataCardProps {
   queryCount?: number;
   queryType?: QueryTypeString;
   queriesLoading?: boolean;
-  /** Optional extra text column rendered before the dates (canvas relationships, query results) */
+  /** Optional extra text column rendered before the dates (canvas relationships) */
   extraColumnLabel?: string;
   createdTime: string;
   lastSeenTime: string;
@@ -42,6 +47,8 @@ const DataCard: FC<DataCardProps> = ({
   icon,
   ignoreTitleMatch = false,
   title,
+  titleSegments,
+  subtitle,
   searchTerm,
   linkTo,
   linkTarget,
@@ -100,6 +107,8 @@ const DataCard: FC<DataCardProps> = ({
         <CardName
           ignoreTitleMatch={ignoreTitleMatch}
           title={title}
+          titleSegments={titleSegments}
+          subtitle={subtitle}
           searchTerm={searchTerm}
           linkTo={linkTo}
           linkTarget={linkTarget}

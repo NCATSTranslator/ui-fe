@@ -1,33 +1,10 @@
 import { describe, it, expect } from 'vitest';
 import { sortQueries, filterAndSortQueries } from './filterAndSortingFunctions';
 import { UserQueryObject } from '@/features/Projects/types/projects.d';
+import { buildUserQuery, UserQueryOverrides } from '@/test/buildUserQuery';
 
-type QueryOverrides = Partial<Omit<UserQueryObject['data'], 'statistics'>> & {
-  result_count?: number | null;
-  status?: UserQueryObject['status'];
-};
-
-const buildQuery = (qid: string, overrides: QueryOverrides = {}): UserQueryObject => {
-  const { result_count = 0, status = 'complete', ...data } = overrides;
-  return {
-    sid: 1,
-    status,
-    data: {
-      aras: [],
-      bookmark_ids: [],
-      deleted: false,
-      note_count: 0,
-      qid,
-      query: { type: 'drug' },
-      statistics: { result_count, aux_graph_count: 0 },
-      time_created: new Date('2026-01-01'),
-      time_updated: new Date('2026-01-01'),
-      time_viewed: null,
-      title: qid,
-      ...data,
-    },
-  };
-};
+const buildQuery = (qid: string, overrides: UserQueryOverrides = {}): UserQueryObject =>
+  buildUserQuery({ qid, title: qid, ...overrides });
 
 const qids = (queries: UserQueryObject[]) => queries.map(q => q.data.qid);
 
@@ -83,26 +60,9 @@ describe('sortQueries', () => {
     expect(qids(sortQueries(queries, 'queryType', 'asc'))).toEqual(['2', '3', '1']);
   });
 
-  describe('results', () => {
-    const queries = [
-      buildQuery('many', { result_count: 1200 }),
-      buildQuery('pending', { result_count: null }),
-      buildQuery('zero', { result_count: 0 }),
-      buildQuery('few', { result_count: 7 }),
-    ];
-
-    it('sorts numerically rather than lexically', () => {
-      expect(qids(sortQueries(queries, 'results', 'desc'))).toEqual(['many', 'few', 'zero', 'pending']);
-    });
-
-    it('sorts queries without a count below those with zero results', () => {
-      expect(qids(sortQueries(queries, 'results', 'asc'))).toEqual(['pending', 'zero', 'few', 'many']);
-    });
-  });
-
   it('keeps the original order for equal values and unsupported fields', () => {
     const queries = [buildQuery('1'), buildQuery('2'), buildQuery('3')];
-    expect(qids(sortQueries(queries, 'results', 'desc'))).toEqual(['1', '2', '3']);
+    expect(qids(sortQueries(queries, 'notes', 'desc'))).toEqual(['1', '2', '3']);
     expect(qids(sortQueries(queries, 'objects', 'asc'))).toEqual(['1', '2', '3']);
   });
 });
@@ -110,11 +70,11 @@ describe('sortQueries', () => {
 describe('filterAndSortQueries', () => {
   it('filters by title case-insensitively, then sorts', () => {
     const queries = [
-      buildQuery('1', { title: 'Asthma drugs', result_count: 3 }),
-      buildQuery('2', { title: 'Diabetes genes', result_count: 9 }),
-      buildQuery('3', { title: 'ASTHMA genes', result_count: 40 }),
-      buildQuery('4', { title: null, result_count: 99 }),
+      buildQuery('1', { title: 'Asthma drugs', note_count: 3 }),
+      buildQuery('2', { title: 'Diabetes genes', note_count: 9 }),
+      buildQuery('3', { title: 'ASTHMA genes', note_count: 40 }),
+      buildQuery('4', { title: null, note_count: 99 }),
     ];
-    expect(qids(filterAndSortQueries(queries, 'results', 'desc', 'asthma'))).toEqual(['3', '1']);
+    expect(qids(filterAndSortQueries(queries, 'notes', 'desc', 'asthma'))).toEqual(['3', '1']);
   });
 });

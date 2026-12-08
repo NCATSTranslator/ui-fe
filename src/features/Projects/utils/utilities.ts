@@ -282,3 +282,18 @@ export const getQueryStatusIndicatorStatus = (
 
   return { label: 'Unknown', status: 'unknown' };
 };
+
+/**
+ * Builds the result count label shown on a query card (e.g. "473 Results")
+ * @param {UserQueryObject} query - The query to build the label for
+ * @returns {string | undefined} The label, or undefined when no count should be shown
+ */
+export const getQueryResultCountLabel = (query: UserQueryObject): string | undefined => {
+  // Pathfinder counts are hidden for now: an upstream bug reports every pathfinder query as having 1 result
+  if(query.data.query.type === 'pathfinder') return undefined;
+
+  const resultCount = query.data.statistics.result_count;
+  if(resultCount === null) return undefined;
+
+  return `${resultCount.toLocaleString()} ${resultCount === 1 ? 'Result' : 'Results'}`;
+};

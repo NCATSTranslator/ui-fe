@@ -15,6 +15,8 @@ import TrashIcon from '@/assets/icons/buttons/Trash.svg?react';
 import { getTimeRelativeDate } from '@/features/Core/utils/dateHelpers';
 import { EMPTY_VALUE_PLACEHOLDER } from "@/features/Core/utils/constants";
 import { useLocation } from "react-router-dom";
+import { getQueryTitleSegments } from "@/features/Projects/utils/queryTitleUtils";
+import { getQueryResultCountLabel } from "@/features/Projects/utils/utilities";
 import { useSidebar } from "@/features/Sidebar/hooks/sidebarHooks";
 import useAddToProject from "@/features/Projects/hooks/useAddToProject";
 import { useEditProjectHandlers } from "@/features/Projects/hooks/useEditProjectHandlers";
@@ -45,8 +47,8 @@ const QueryCard: FC<QueryCardProps> = ({
 
   const queryURL = useQueryLink(query);
   const queryCreatedTime = getTimeRelativeDate(new Date(query.data.time_created));
-  const resultCount = query.data.statistics.result_count;
-  const resultCountLabel = resultCount === null ? EMPTY_VALUE_PLACEHOLDER : resultCount.toLocaleString();
+  const titleSegments = useMemo(() => getQueryTitleSegments(title, query.data.query), [title, query.data.query]);
+  const resultCountLabel = getQueryResultCountLabel(query);
   const queryLastSeenTime = query.data.time_viewed ? getTimeRelativeDate(new Date(query.data.time_viewed)) : EMPTY_VALUE_PLACEHOLDER;
   
   const icon = <StatusIndicator status={query.status} />;
@@ -91,6 +93,8 @@ const QueryCard: FC<QueryCardProps> = ({
       <DataCard
         icon={icon}
         title={title}
+        titleSegments={titleSegments}
+        subtitle={resultCountLabel}
         searchTerm={searchTerm}
         linkTo={queryURL}
         options={options}
@@ -100,7 +104,6 @@ const QueryCard: FC<QueryCardProps> = ({
         createdTime={queryCreatedTime}
         lastSeenTime={queryLastSeenTime}
         queryType={query.data.query.type}
-        extraColumnLabel={resultCountLabel}
       />
     </DraggableCard>
   );
