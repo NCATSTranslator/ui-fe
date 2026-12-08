@@ -1,5 +1,5 @@
 import { PublicationObject, KnowledgeLevel, EvidenceCountsContainer, TrialObject,
-  DrugLabelObject, EdgeProvenance, ProvenanceCatalogEntry, PublicationSupport } from "@/features/Evidence/types/evidence";
+  DrugLabelObject, DrugLabelRef, EdgeProvenance, ProvenanceCatalogEntry, PublicationSupport } from "@/features/Evidence/types/evidence";
 import { Filter } from "@/features/ResultFiltering/types/filters";
 
 export type ResultSet = {
@@ -95,7 +95,7 @@ export interface ResultEdge {
   /** Depth of the unqualified predicate in the Biolink hierarchy; higher is more specific. */
   predicate_rank?: number | null;
   description?: string | null;
-  drug_labels: string[];
+  drug_labels: DrugLabelRef[];
   provenance: EdgeProvenance[];
   publications: {[key: string]: {id: string; support: PublicationSupport | null; infores: string}[]};
   signature: string;

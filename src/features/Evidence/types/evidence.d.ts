@@ -76,8 +76,18 @@ export type TrialObject = {
   url: string;
 }
 
+// A drug label in the result set's drug_labels, keyed by its ID.
 export type DrugLabelObject = {
+  // Every source that reported the label, across all edges
+  infores: string[];
   url: string;
+}
+
+// An edge's pointer to a drug label in the result set's drug_labels. An edge has one per source
+// that reported the label, so the same ID can appear more than once.
+export type DrugLabelRef = {
+  id: string;
+  infores: string;
 }
 
 // Fields the service has no value for come back as empty strings or are omitted entirely.

@@ -1,6 +1,6 @@
 //  Focus: General evidence processing and data analysis
 
-import { PublicationObject, RawPublicationList, TrialObject, PubmedMetadataMap, PublicationSupport, ProvenanceCatalogEntry, Provenance } from "@/features/Evidence/types/evidence";
+import { DrugLabelRef, PublicationObject, RawPublicationList, TrialObject, PubmedMetadataMap, PublicationSupport, ProvenanceCatalogEntry, Provenance } from "@/features/Evidence/types/evidence";
 import { isPublication } from "@/features/Evidence/types/checkers";
 import { capitalizeAllWords } from '@/features/Core/utils/stringFormatters';
 import { getNodeById, getEdgeById, getEdgeProvenance, getPubById, getPathById, getTrialById, getPublicationSource } from "@/features/ResultList/slices/resultsSlice";
@@ -72,8 +72,8 @@ const addEdgeTrials = (edge: ResultEdge, acc: EvidenceAccumulator) => {
 
 const addEdgeDrugLabels = (edge: ResultEdge, acc: EvidenceAccumulator) => {
   if (Array.isArray(edge.drug_labels)) {
-    for (const labelId of edge.drug_labels) {
-      acc.drugLabels.add(labelId);
+    for (const label of edge.drug_labels) {
+      acc.drugLabels.add(label.id);
     }
   }
 };
@@ -293,14 +293,14 @@ export const getUrlByType = (publicationID: string, type: string): string => {
  * @returns The distinct publication, clinical trial, and drug label counts.
  */
 export const getEvidenceCountsFromCanvasEdge = (
-  edge: { publications?: ResultEdge['publications']; trials?: string[]; drug_labels?: string[] },
+  edge: { publications?: ResultEdge['publications']; trials?: string[]; drug_labels?: DrugLabelRef[] },
 ): { pubCount: number; ctCount: number; drugLabelCount: number } => {
   const acc = createEvidenceAccumulator();
   addEdgePublications(null, { publications: edge.publications ?? {} }, acc);
   return {
     pubCount: acc.pubs.size,
     ctCount: new Set(edge.trials ?? []).size,
-    drugLabelCount: new Set(edge.drug_labels ?? []).size,
+    drugLabelCount: new Set((edge.drug_labels ?? []).map(label => label.id)).size,
   };
 };
 
@@ -620,11 +620,11 @@ export const flattenTrialObject = (resultSet: ResultSet | null, trialIDs: string
  * for, as for an edge on a canvas, gets the DailyMed link for the set id at the end of its ID.
  *
  * @param {ResultSet | null} resultSet - The dataset containing drug label information.
- * @param {string[]} labelIDs - The drug label IDs to look up, e.g. "dailymed:<set id>".
- * @returns {PublicationObject[]} - One piece of link evidence per drug label ID.
+ * @param {DrugLabelRef[]} labels - An edge's drug labels, each an ID such as "dailymed:<set id>" and its source.
+ * @returns {PublicationObject[]} - One piece of link evidence per drug label ID, however many sources list it.
  */
-export const flattenDrugLabels = (resultSet: ResultSet | null, labelIDs: string[]): PublicationObject[] =>
-  labelIDs.map(id => ({
+export const flattenDrugLabels = (resultSet: ResultSet | null, labels: DrugLabelRef[]): PublicationObject[] =>
+  [...new Set(labels.map(label => label.id))].map(id => ({
     id,
     support: null,
     type: 'dailymed',

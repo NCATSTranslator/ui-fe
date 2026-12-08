@@ -156,7 +156,9 @@ const mergeSamePredicateEdge = (target: ResultEdge, source: ResultEdge): void =>
   target.aras = mergeArrays(target.aras, source.aras);
   target.provenance = mergeArrays(target.provenance, source.provenance);
   target.trials = mergeArrays(target.trials, source.trials);
-  target.drug_labels = mergeArrays(target.drug_labels, source.drug_labels);
+  target.drug_labels = [...new Map(
+    [...target.drug_labels, ...source.drug_labels].map(label => [`${label.id}|${label.infores}`, label]),
+  ).values()];
   mergePublications(target, source);
 };
 
@@ -174,7 +176,7 @@ const getEvidenceCount = (edge: ResultEdge): number => {
   const pubIDs = new Set<string>();
   for (const pubs of Object.values(edge.publications))
     for (const pub of pubs) pubIDs.add(pub.id);
-  return pubIDs.size + new Set(edge.trials).size + new Set(edge.drug_labels).size;
+  return pubIDs.size + new Set(edge.trials).size + new Set(edge.drug_labels.map(label => label.id)).size;
 };
 
 const getSourceCount = (edge: ResultEdge): number => new Set(edge.provenance.map(p => p.infores)).size;

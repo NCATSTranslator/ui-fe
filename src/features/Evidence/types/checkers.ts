@@ -1,5 +1,5 @@
 import * as tc from "@/features/Core/types/checkers";
-import { EdgeProvenance, Provenance, ProvenanceCatalogEntry, PublicationObject, RawPublicationObject } from "@/features/Evidence/types/evidence";
+import { DrugLabelRef, EdgeProvenance, Provenance, ProvenanceCatalogEntry, PublicationObject, RawPublicationObject } from "@/features/Evidence/types/evidence";
 import { ResultEdge } from "@/features/ResultList/types/results";
 
 /**
@@ -38,6 +38,24 @@ export const isEdgeProvenance = (obj: unknown, warn = false): obj is EdgeProvena
   return tc.checkProperties("isEdgeProvenance", obj, [
     ["infores", tc.isString(obj.infores), "string", obj.infores],
     ["records", tc.isStringArray(obj.records), "string[]", obj.records],
+  ], warn);
+}
+
+/**
+ * Type guard to check if an object is a DrugLabelRef, an edge's reference to a drug label
+ *
+ * @param {unknown} obj - The object to check.
+ * @param {boolean} warn - Whether to warn if the object is not a DrugLabelRef.
+ * @returns {boolean} - True if the object is a DrugLabelRef, otherwise false.
+ */
+export const isDrugLabelRef = (obj: unknown, warn = false): obj is DrugLabelRef => {
+  if (!tc.isObject(obj)) {
+    if (warn) console.warn("[isDrugLabelRef] expected object, got:", typeof obj, obj);
+    return false;
+  }
+  return tc.checkProperties("isDrugLabelRef", obj, [
+    ["id", tc.isString(obj.id), "string", obj.id],
+    ["infores", tc.isString(obj.infores), "string", obj.infores],
   ], warn);
 }
 

@@ -19,7 +19,10 @@ const makeFixtureSet = (): ResultSet => {
       e1: makeTestEdge('e1', {
         publications: { 'infores:test': [pubRef('PMID:1'), pubRef('PMID:missing')] },
         trials: ['NCT1'],
-        drug_labels: ['dailymed:label1', 'dailymed:missing'],
+        drug_labels: [
+          { id: 'dailymed:label1', infores: 'infores:test' },
+          { id: 'dailymed:missing', infores: 'infores:test' },
+        ],
       }),
       e2: makeTestEdge('e2', { subject: 'n2', object: 'n3' }),
     },
@@ -32,8 +35,8 @@ const makeFixtureSet = (): ResultSet => {
   set.data.publications = { 'PMID:1': makePub('PMID:1'), 'PMID:unused': makePub('PMID:unused') };
   set.data.trials = { NCT1: makeTrial('NCT1'), NCT2: makeTrial('NCT2') };
   set.data.drug_labels = {
-    'dailymed:label1': { url: 'https://labels.example/1' },
-    'dailymed:unused': { url: 'https://labels.example/unused' },
+    'dailymed:label1': { infores: ['infores:test'], url: 'https://labels.example/1' },
+    'dailymed:unused': { infores: ['infores:test'], url: 'https://labels.example/unused' },
   };
   return set;
 };
@@ -78,6 +81,6 @@ describe('cleanResultSet', () => {
 
     expect(exported.edges.e1.drug_labels).toEqual(['dailymed:label1', 'dailymed:missing']);
     expect(exported.edges.e2.drug_labels).toEqual([]);
-    expect(exported.drug_labels).toEqual({ 'dailymed:label1': { url: 'https://labels.example/1' } });
+    expect(exported.drug_labels).toEqual({ 'dailymed:label1': { infores: ['infores:test'], url: 'https://labels.example/1' } });
   });
 });

@@ -288,7 +288,10 @@ describe('useEvidenceData', () => {
           { id: linkId, support: null, infores: 'infores:test' },
         ],
       },
-      drug_labels: ['dailymed:0a1b2c3d-0000-4000-8000-000000000001'],
+      drug_labels: [
+        { id: 'dailymed:0a1b2c3d-0000-4000-8000-000000000001', infores: 'infores:a' },
+        { id: 'dailymed:0a1b2c3d-0000-4000-8000-000000000001', infores: 'infores:b' },
+      ],
     });
     const { result } = renderHook(() => useEvidenceData());
 

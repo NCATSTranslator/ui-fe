@@ -1,5 +1,5 @@
 import * as tc from '@/features/Core/types/checkers';
-import { isEdgeProvenance } from '@/features/Evidence/types/checkers';
+import { isDrugLabelRef, isEdgeProvenance } from '@/features/Evidence/types/checkers';
 import type {
   BackendUserCanvas,
   BackendCanvasNode,
@@ -91,7 +91,7 @@ export const isCanvasEdgeDetail = (obj: unknown): obj is CanvasEdgeDetail => {
     ['publications', tc.isObject(obj.publications), 'object', obj.publications],
     ['metadata', tc.nullable(obj.metadata, tc.isObject), 'EdgeMetadata | null', obj.metadata],
     ['trials', tc.isStringArray(obj.trials), 'string[]', obj.trials],
-    ['drug_labels', tc.missable(obj.drug_labels, tc.isStringArray), 'string[] | undefined | null', obj.drug_labels],
+    ['drug_labels', tc.missable(obj.drug_labels, tc.makeIsHomogeneousArray((l: unknown) => isDrugLabelRef(l))), 'DrugLabelRef[] | undefined | null', obj.drug_labels],
     ['source_time', tc.nullable(obj.source_time, tc.isString), 'string | null', obj.source_time],
     ['tags', tc.isObject(obj.tags), 'EntityTags', obj.tags],
   ], false);

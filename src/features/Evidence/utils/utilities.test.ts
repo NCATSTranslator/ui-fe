@@ -129,7 +129,11 @@ describe('getEvidenceCounts', () => {
           { id: 'misc1', infores: 'infores:a', support: null },
         ],
       },
-      drug_labels: ['dailymed:1', 'dailymed:2'],
+      drug_labels: [
+        { id: 'dailymed:1', infores: 'infores:a' },
+        { id: 'dailymed:2', infores: 'infores:a' },
+        { id: 'dailymed:2', infores: 'infores:b' },
+      ],
     });
     const resultSet = makeTestResultSet({ e1: edge });
     resultSet.data.paths = { p1: makeTestPath() };
@@ -149,12 +153,13 @@ describe('getEvidenceCounts', () => {
 describe('flattenDrugLabels', () => {
   const FIRST = 'dailymed:0a1b2c3d-0000-4000-8000-000000000001';
   const SECOND = 'dailymed:0a1b2c3d-0000-4000-8000-000000000002';
+  const label = (id: string, infores = 'infores:a') => ({ id, infores });
 
   it("takes each label's link from the result set, building it from the ID when there is no entry", () => {
     const resultSet = makeTestResultSet({});
-    resultSet.data.drug_labels = { [FIRST]: { url: 'https://labels.example/first' } };
+    resultSet.data.drug_labels = { [FIRST]: { infores: ['infores:a', 'infores:b'], url: 'https://labels.example/first' } };
 
-    expect(flattenDrugLabels(resultSet, [FIRST, SECOND])).toEqual([
+    expect(flattenDrugLabels(resultSet, [label(FIRST), label(SECOND), label(FIRST, 'infores:b')])).toEqual([
       { id: FIRST, support: null, type: 'dailymed', url: 'https://labels.example/first' },
       {
         id: SECOND,
@@ -168,7 +173,7 @@ describe('flattenDrugLabels', () => {
   it('builds every link from the set id at the end of its ID when there is no result set', () => {
     const doubledPrefix = 'dailymed:dailymed:0a1b2c3d-0000-4000-8000-000000000003';
 
-    expect(flattenDrugLabels(null, [FIRST, doubledPrefix]).map(label => label.url)).toEqual([
+    expect(flattenDrugLabels(null, [label(FIRST), label(doubledPrefix)]).map(item => item.url)).toEqual([
       'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=0a1b2c3d-0000-4000-8000-000000000001',
       'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=0a1b2c3d-0000-4000-8000-000000000003',
     ]);
@@ -226,9 +231,9 @@ describe('getEvidenceCountsFromCanvasEdge', () => {
       },
       trials: ['NCT1', 'NCT1', 'NCT2'],
       drug_labels: [
-        'dailymed:0a1b2c3d-0000-4000-8000-000000000001',
-        'dailymed:0a1b2c3d-0000-4000-8000-000000000001',
-        'dailymed:0a1b2c3d-0000-4000-8000-000000000002',
+        { id: 'dailymed:0a1b2c3d-0000-4000-8000-000000000001', infores: 'infores:a' },
+        { id: 'dailymed:0a1b2c3d-0000-4000-8000-000000000001', infores: 'infores:b' },
+        { id: 'dailymed:0a1b2c3d-0000-4000-8000-000000000002', infores: 'infores:a' },
       ],
     });
     expect(counts).toEqual({ pubCount: 2, ctCount: 2, drugLabelCount: 2 });

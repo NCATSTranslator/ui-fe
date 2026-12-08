@@ -88,12 +88,12 @@ describe('resultDataToGraphSubmission', () => {
 
   it('sends drug_labels, which the backend requires and its signature covers', () => {
     const resultSet = makeTestResultSet(
-      { labelled: makeTestEdge('labelled', { drug_labels: ['dailymed:a'] }), unlabelled: makeTestEdge('unlabelled') },
+      { labelled: makeTestEdge('labelled', { drug_labels: [{ id: 'dailymed:a', infores: 'infores:x' }] }), unlabelled: makeTestEdge('unlabelled') },
       { n1: makeTestNode('n1', 'Aspirin'), n2: makeTestNode('n2', 'Pain') },
     );
     const submission = resultDataToGraphSubmission(resultSet, ['n1', 'n2'], ['labelled', 'unlabelled']);
 
-    expect(submission.edges.map(edge => edge.data.drug_labels)).toEqual([['dailymed:a'], []]);
+    expect(submission.edges.map(edge => edge.data.drug_labels)).toEqual([[{ id: 'dailymed:a', infores: 'infores:x' }], []]);
   });
 });
 

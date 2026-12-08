@@ -56,8 +56,8 @@ describe('generateDenormalizedRows', () => {
       publications: {},
       trials: {},
       drug_labels: {
-        'dailymed:label1': { url: 'https://labels.example/1' },
-        'dailymed:label2': { url: 'https://labels.example/2' },
+        'dailymed:label1': { infores: ['infores:test'], url: 'https://labels.example/1' },
+        'dailymed:label2': { infores: ['infores:test'], url: 'https://labels.example/2' },
       },
     } as unknown as ExportedResultSet;
 

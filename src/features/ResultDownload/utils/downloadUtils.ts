@@ -102,9 +102,9 @@ const collectEdgeEvidence = (
     }
   }
 
-  for (const labelId of edge.drug_labels ?? []) {
-    if (resultSet.data.drug_labels[labelId]) {
-      drugLabels[labelId] = resultSet.data.drug_labels[labelId];
+  for (const label of edge.drug_labels ?? []) {
+    if (resultSet.data.drug_labels[label.id]) {
+      drugLabels[label.id] = resultSet.data.drug_labels[label.id];
     }
   }
 };
@@ -216,7 +216,7 @@ const cleanEdge = (edge: ResultEdge, edgeId: string, resultSet: ResultSet): Expo
   provenance: getEdgeProvenance(resultSet, edge),
   publications: edge.publications,
   trials: edge.trials,
-  drug_labels: edge.drug_labels,
+  drug_labels: edge.drug_labels.map(label => label.id),
   aras: edge.aras,
   description: edge.description,
 });
