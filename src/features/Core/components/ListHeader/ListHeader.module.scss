@@ -18,8 +18,7 @@
   }
 
   .title {
-    // Match CardList's horizontal inset ($xl) so headings line up with the lists below.
-    padding: 3.5px 0 3.5px $xl;
+    padding: 3.5px 0 3.5px $m;
     &.titleClickable {
       cursor: pointer;
       transition: $defaultAnim;
