@@ -6,6 +6,7 @@ export type UserQueryOverrides = Partial<Omit<UserQueryData, 'statistics' | 'que
   /** Merged over the default query ({ type: 'drug' }) */
   query?: Partial<UserQueryData['query']>;
   result_count?: number | null;
+  aux_graph_count?: number | null;
   status?: UserQueryObject['status'];
 };
 
@@ -15,7 +16,7 @@ export type UserQueryOverrides = Partial<Omit<UserQueryData, 'statistics' | 'que
  * @returns {UserQueryObject} The query object
  */
 export const buildUserQuery = (overrides: UserQueryOverrides = {}): UserQueryObject => {
-  const { result_count = 0, status = 'complete', query, ...data } = overrides;
+  const { result_count = 0, aux_graph_count = 0, status = 'complete', query, ...data } = overrides;
   return {
     sid: 1,
     status,
@@ -26,7 +27,7 @@ export const buildUserQuery = (overrides: UserQueryOverrides = {}): UserQueryObj
       note_count: 0,
       qid: 'test-qid',
       query: { type: 'drug', ...query },
-      statistics: { result_count, aux_graph_count: 0 },
+      statistics: { result_count, aux_graph_count },
       time_created: new Date('2026-01-01'),
       time_updated: new Date('2026-01-01'),
       time_viewed: null,
