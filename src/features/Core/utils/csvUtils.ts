@@ -223,11 +223,18 @@ const extractDrugLabelFields = (
   ids: string;
   urls: string;
 } => {
-  const labelIds = (edge.drug_labels ?? []).filter(labelId => exportedResultSet.drug_labels[labelId]);
+  const labels: { id: string; url: string }[] = [];
+
+  for (const labelId of edge.drug_labels ?? []) {
+    const label = exportedResultSet.drug_labels[labelId];
+    if (label) {
+      labels.push({ id: labelId, url: label.url });
+    }
+  }
 
   return {
-    ids: joinArrayForCSV(labelIds),
-    urls: joinArrayForCSV(labelIds.map(labelId => exportedResultSet.drug_labels[labelId].url)),
+    ids: joinArrayForCSV(labels.map(label => label.id)),
+    urls: joinArrayForCSV(labels.map(label => label.url)),
   };
 };
 

@@ -21,6 +21,7 @@ const makeFixtureSet = (): ResultSet => {
         trials: ['NCT1'],
         drug_labels: [
           { id: 'dailymed:label1', infores: 'infores:test' },
+          { id: 'dailymed:label1', infores: 'infores:other' },
           { id: 'dailymed:missing', infores: 'infores:test' },
         ],
       }),
@@ -74,7 +75,7 @@ describe('collectRelatedEntities', () => {
 });
 
 describe('cleanResultSet', () => {
-  it('exports the drug labels on each edge and the labels those edges reference', () => {
+  it('exports the drug labels on each edge, once each however many sources report them, and the labels those edges reference', () => {
     const set = makeFixtureSet();
     const results = [makeResult(['p1', 'p2'])];
     const exported = cleanResultSet(results, collectRelatedEntities(results, set), set, { scope: 'full', format: 'json' });

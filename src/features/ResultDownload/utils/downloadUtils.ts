@@ -2,6 +2,7 @@ import { ResultSet, Result, ResultNode, ResultEdge, Path } from "@/features/Resu
 import { getNodeSpecies, getEdgeProvenance, getPublicationSource } from "@/features/ResultList/slices/resultsSlice";
 import { DrugLabelObject, PublicationObject, TrialObject } from "@/features/Evidence/types/evidence";
 import { SaveGroup } from "@/features/UserAuth/utils/userApi";
+import { getDistinctDrugLabelIds } from "@/features/Evidence/utils/drugLabels";
 import {
   DownloadScope,
   DownloadOptions,
@@ -216,7 +217,7 @@ const cleanEdge = (edge: ResultEdge, edgeId: string, resultSet: ResultSet): Expo
   provenance: getEdgeProvenance(resultSet, edge),
   publications: edge.publications,
   trials: edge.trials,
-  drug_labels: edge.drug_labels.map(label => label.id),
+  drug_labels: getDistinctDrugLabelIds(edge.drug_labels),
   aras: edge.aras,
   description: edge.description,
 });
