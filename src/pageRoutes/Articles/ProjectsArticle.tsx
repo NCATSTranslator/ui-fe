@@ -17,7 +17,7 @@ export const ProjectsArticle = () => {
       <h2 className="h6">Creating Projects</h2>
 
       <p>
-        Click “<strong>Create New Project</strong>“ on the sidebar Projects tab or from the{" "}
+        Click “<strong>New Project</strong>“ on the sidebar Projects tab or from the{" "}
         <a href="/projects">Projects page</a> to add a new project to your list. A new
         project entry will be added to your project list with the project name field active for immediate
         renaming.
