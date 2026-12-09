@@ -8,7 +8,8 @@ import { isConfig } from '@/features/UserAuth/types/checkers';
 import { setCurrentUser, setCurrentConfig, setCurrentPrefs, currentUser } from '@/features/UserAuth/slices/userSlice';
 import { useDispatch, useSelector } from 'react-redux';
 import { getEdgeById, getNodeById, getPathById, getPubById } from '@/features/ResultList/slices/resultsSlice';
-import { PublicationObject } from '@/features/Evidence/types/evidence';
+import { DrugLabelObject, PublicationObject } from '@/features/Evidence/types/evidence';
+import { getDistinctDrugLabelIds } from '@/features/Evidence/utils/drugLabels';
 import { defaultPrefs } from '@/features/UserAuth/utils/userDefaults';
 import { formatPrefs, parsePreferencesResponse } from '@/features/UserAuth/utils/formatPrefs';
 import { getFullPathname } from '@/features/Core/utils/urlHelpers';
@@ -889,15 +890,25 @@ const getAllPubsFromEdges = (resultSet: ResultSet, edges: ResultEdge[]) => {
   }
   return pubs;
 }
+const getAllDrugLabelsFromEdges = (resultSet: ResultSet, edges: ResultEdge[]) => {
+  let drugLabels: {[key:string]: DrugLabelObject} = {};
+  for(const labelID of getDistinctDrugLabelIds(edges.flatMap(edge => edge.drug_labels))) {
+    const label = resultSet.data.drug_labels[labelID];
+    if(!!label)
+      drugLabels[labelID] = label;
+  }
+  return drugLabels;
+}
 
 export const generateSafeResultSet = (resultSet: ResultSet, result: Result): ResultSet => {
   const allPaths = getAllPathsFromResult(resultSet, result);
   const allSubgraphItems = getAllNodesAndEdgesFromPaths(resultSet, allPaths);
   const allPubs = getAllPubsFromEdges(resultSet, Object.values(allSubgraphItems.edges));
+  const allDrugLabels = getAllDrugLabelsFromEdges(resultSet, Object.values(allSubgraphItems.edges));
   let newSave: ResultSet = {
     status: resultSet.status,
     data: {
-      drug_labels: resultSet.data.drug_labels,
+      drug_labels: allDrugLabels,
       edges: allSubgraphItems.edges,
       errors: resultSet.data.errors,
       meta: resultSet.data.meta,
