@@ -8,8 +8,7 @@
 .top {
   display: flex;
   flex-direction: column;
-  gap: $xs;
-  padding-bottom: $s;
+  padding-bottom: $xs;
 }
 
 .searchRow {
@@ -50,6 +49,7 @@
 }
 
 .createButton {
+  width: 100%;
   svg path {
     stroke: $white;
   }
