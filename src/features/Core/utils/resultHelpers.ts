@@ -1,6 +1,7 @@
 import { Path, ResultSet, ResultEdge, ResultNode } from '@/features/ResultList/types/results.d';
 import { getEdgeById, getEdgesByIds, getNodeById, getPathByIdShallow, getRawEdgeById } from '@/features/ResultList/slices/resultsSlice';
 import { isNodeIndex } from '@/features/ResultList/utils/resultsInteractionFunctions';
+import { getDistinctDrugLabelIds } from '@/features/Evidence/utils/drugLabels';
 
 const DEFAULT_EDGE_METADATA = {
   edge_bindings: [],
@@ -135,6 +136,16 @@ export const getPathCount = (resultSet: ResultSet, paths: (string | Path)[]): nu
 
 const mergeArrays = <T,>(arr1: T[], arr2: T[]): T[] => Array.from(new Set([...arr1, ...arr2]));
 
+/** Merges two arrays of objects, keeping the first item seen for each key. */
+const mergeBy = <T,>(arr1: T[], arr2: T[], getKey: (item: T) => string): T[] => {
+  const merged = new Map<string, T>();
+  for (const item of [...arr1, ...arr2]) {
+    const key = getKey(item);
+    if (!merged.has(key)) merged.set(key, item);
+  }
+  return [...merged.values()];
+};
+
 const mergePublications = (target: ResultEdge, source: ResultEdge) => {
   for (const [key, value] of Object.entries(source.publications)) {
     if (!target.publications[key]) {
@@ -156,9 +167,7 @@ const mergeSamePredicateEdge = (target: ResultEdge, source: ResultEdge): void =>
   target.aras = mergeArrays(target.aras, source.aras);
   target.provenance = mergeArrays(target.provenance, source.provenance);
   target.trials = mergeArrays(target.trials, source.trials);
-  target.drug_labels = [...new Map(
-    [...target.drug_labels, ...source.drug_labels].map(label => [`${label.id}|${label.infores}`, label]),
-  ).values()];
+  target.drug_labels = mergeBy(target.drug_labels, source.drug_labels, label => `${label.id}|${label.infores}`);
   mergePublications(target, source);
 };
 
@@ -176,7 +185,7 @@ const getEvidenceCount = (edge: ResultEdge): number => {
   const pubIDs = new Set<string>();
   for (const pubs of Object.values(edge.publications))
     for (const pub of pubs) pubIDs.add(pub.id);
-  return pubIDs.size + new Set(edge.trials).size + new Set(edge.drug_labels.map(label => label.id)).size;
+  return pubIDs.size + new Set(edge.trials).size + getDistinctDrugLabelIds(edge.drug_labels).length;
 };
 
 const getSourceCount = (edge: ResultEdge): number => new Set(edge.provenance.map(p => p.infores)).size;
