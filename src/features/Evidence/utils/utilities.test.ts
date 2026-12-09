@@ -137,6 +137,10 @@ describe('getEvidenceCounts', () => {
     });
     const resultSet = makeTestResultSet({ e1: edge });
     resultSet.data.paths = { p1: makeTestPath() };
+    resultSet.data.drug_labels = {
+      'dailymed:1': { infores: ['infores:a'], url: 'https://labels.example/1' },
+      'dailymed:2': { infores: ['infores:a', 'infores:b'], url: 'https://labels.example/2' },
+    };
     resultSet.data.publications = {
       'PMID:1': { support: null, type: 'PMID', url: 'https://pubmed.example/1', infores: ['infores:a'] },
       link1: { support: null, type: 'other', url: 'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=3' },
@@ -170,7 +174,13 @@ describe('flattenDrugLabels', () => {
     ]);
   });
 
-  it('builds every link from the set id at the end of its ID when there is no result set', () => {
+  it('lists a label once when several IDs lead to the same link, and leaves out an ID with no set id to link to', () => {
+    const items = flattenDrugLabels(null, [label(FIRST), label(`dailymed:${FIRST}`), label('dailymed'), label('dailymed:')]);
+
+    expect(items.map(item => item.id)).toEqual([FIRST]);
+  });
+
+  it('builds every link from the set id in its ID when there is no result set', () => {
     const doubledPrefix = 'dailymed:dailymed:0a1b2c3d-0000-4000-8000-000000000003';
 
     expect(flattenDrugLabels(null, [label(FIRST), label(doubledPrefix)]).map(item => item.url)).toEqual([
@@ -234,6 +244,10 @@ describe('getEvidenceCountsFromCanvasEdge', () => {
         { id: 'dailymed:0a1b2c3d-0000-4000-8000-000000000001', infores: 'infores:a' },
         { id: 'dailymed:0a1b2c3d-0000-4000-8000-000000000001', infores: 'infores:b' },
         { id: 'dailymed:0a1b2c3d-0000-4000-8000-000000000002', infores: 'infores:a' },
+        // Leads to the same link as the label above, so the evidence view lists it once
+        { id: 'dailymed:dailymed:0a1b2c3d-0000-4000-8000-000000000002', infores: 'infores:a' },
+        // No set id to link to, so the evidence view leaves it out
+        { id: 'dailymed:', infores: 'infores:a' },
       ],
     });
     expect(counts).toEqual({ pubCount: 2, ctCount: 2, drugLabelCount: 2 });
