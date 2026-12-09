@@ -17,7 +17,7 @@ interface DataCardProps {
   title: string;
   /** Optional breakdown of the title; when provided, only the term segments are bolded */
   titleSegments?: QueryTitleSegment[];
-  /** Optional secondary text rendered beneath the title (query result count) */
+  /** Optional secondary text rendered beneath the title (query result or path count) */
   subtitle?: string;
   searchTerm?: string;
   linkTo?: string;
