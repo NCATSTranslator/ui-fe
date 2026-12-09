@@ -214,6 +214,31 @@ const extractTrialFields = (
 };
 
 /**
+ * Extracts drug label data into semicolon-separated fields
+ */
+const extractDrugLabelFields = (
+  edge: ExportedEdge,
+  exportedResultSet: ExportedResultSet
+): {
+  ids: string;
+  urls: string;
+} => {
+  const labels: { id: string; url: string }[] = [];
+
+  for (const labelId of edge.drug_labels ?? []) {
+    const label = exportedResultSet.drug_labels[labelId];
+    if (label) {
+      labels.push({ id: labelId, url: label.url });
+    }
+  }
+
+  return {
+    ids: joinArrayForCSV(labels.map(label => label.id)),
+    urls: joinArrayForCSV(labels.map(label => label.url)),
+  };
+};
+
+/**
  * Serializes provenance array to a semicolon-separated string
  */
 const serializeProvenance = (provenance: ExportedEdge['provenance']): string => {
@@ -240,6 +265,7 @@ const buildDenormalizedRow = (params: {
   const targetFields = extractNodeFields(params.exportedResultSet.nodes[params.targetNodeId]);
   const publicationFields = extractPublicationFields(params.edge, params.exportedResultSet);
   const trialFields = extractTrialFields(params.edge, params.exportedResultSet);
+  const drugLabelFields = extractDrugLabelFields(params.edge, params.exportedResultSet);
 
   return {
     result_id: params.result.id,
@@ -278,6 +304,8 @@ const buildDenormalizedRow = (params: {
     trial_sizes: trialFields.sizes,
     trial_start_dates: trialFields.start_dates,
     trial_statuses: trialFields.statuses,
+    drug_label_ids: drugLabelFields.ids,
+    drug_label_urls: drugLabelFields.urls,
   };
 };
 
@@ -383,6 +411,10 @@ const CSV_HEADERS: (keyof DenormalizedCSVRow)[] = [
   'trial_sizes',
   'trial_start_dates',
   'trial_statuses',
+
+  // Drug labels
+  'drug_label_ids',
+  'drug_label_urls',
 ];
 
 /**

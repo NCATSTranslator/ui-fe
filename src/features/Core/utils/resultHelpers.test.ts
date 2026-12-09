@@ -53,6 +53,12 @@ describe('compareEdgeValue', () => {
     expect(sorted(trusted, onePub, pubAndTrial)).toEqual(['pub-and-trial', 'one-pub', 'trusted']);
   });
 
+  it('counts drug labels as evidence', () => {
+    const onePub = makeTestEdge('one-pub', { publications: pubs('PMID:1') });
+    const pubAndLabel = makeTestEdge('pub-and-label', { publications: pubs('PMID:1'), drug_labels: [{ id: 'dailymed:a', infores: 'infores:x' }] });
+    expect(sorted(onePub, pubAndLabel)).toEqual(['pub-and-label', 'one-pub']);
+  });
+
   it('counts a publication once when several sources report it', () => {
     const duplicated = makeTestEdge('duplicated', { publications: { a: [pubRef('PMID:1')], b: [pubRef('PMID:1')] } });
     const twoPubs = makeTestEdge('two-pubs', { publications: pubs('PMID:1', 'PMID:2') });
@@ -105,6 +111,25 @@ describe('getCompressedEdge', () => {
     expect(edge.publications['infores:test'].map(p => p.id)).toEqual(['PMID:1', 'PMID:2']);
     expect(edge.trials).toEqual(['NCT1']);
     expect(edge.aras).toEqual(['ara-a', 'ara-b']);
+  });
+
+  it('pools drug labels across edges sharing a predicate', () => {
+    const labelled = makeTestResultSet({
+      first: makeTestEdge('first', { predicate: 'treats', drug_labels: [{ id: 'dailymed:a', infores: 'infores:x' }] }),
+      second: makeTestEdge('second', {
+        predicate: 'treats',
+        drug_labels: [
+          { id: 'dailymed:a', infores: 'infores:x' },
+          { id: 'dailymed:a', infores: 'infores:y' },
+          { id: 'dailymed:b', infores: 'infores:x' },
+        ],
+      }),
+    });
+    expect(getCompressedEdge(labelled, ['first', 'second']).drug_labels).toEqual([
+      { id: 'dailymed:a', infores: 'infores:x' },
+      { id: 'dailymed:a', infores: 'infores:y' },
+      { id: 'dailymed:b', infores: 'infores:x' },
+    ]);
   });
 
   it('keeps a pinned edge on top and uses its ID for its predicate group', () => {
