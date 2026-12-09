@@ -47,7 +47,7 @@ interface CreateCanvasButtonProps {
   title?: string;
 }
 
-/** The "Create New Canvas" button; a click creates an empty canvas. */
+/** The "New Canvas" button; a click creates an empty canvas. */
 export const CreateCanvasButton: FC<CreateCanvasButtonProps> = ({ className, ariaLabel, title }) => {
   const { createCanvas } = useCreateCanvas();
 
