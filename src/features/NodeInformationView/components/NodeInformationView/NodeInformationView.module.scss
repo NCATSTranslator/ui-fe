@@ -18,8 +18,8 @@
   box-sizing: border-box;
   padding: $xxs $xs;
   border-radius: $defaultBorderRadius;
-  // --node-name-bg is set inline from the node's type while color mode is on
-  background-color: var(--node-name-bg, #{$palePurple});
+  // --node-bg is set inline from the node's type while color mode is on
+  background-color: var(--node-bg, #{$palePurple});
   svg {
     flex-shrink: 0;
   }

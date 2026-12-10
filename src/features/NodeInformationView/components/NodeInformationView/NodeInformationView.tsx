@@ -1,7 +1,7 @@
-import { CSSProperties, FC } from "react";
+import { FC } from "react";
 import styles from "./NodeInformationView.module.scss";
 import { getNodeIcon } from "@/features/Core/utils/entityLinks";
-import { useNodeColors } from "@/features/Core/hooks/useNodeColors";
+import { useNodeColorStyle } from "@/features/Core/hooks/useNodeColors";
 import { formatBiolinkEntity } from "@/features/Core/utils/stringFormatters";
 import { joinClasses } from "@/features/Core/utils/classHelpers";
 import NodeViewSkeleton from "@/features/NodeInformationView/components/NodeViewSkeleton/NodeViewSkeleton";
@@ -35,7 +35,7 @@ const NodeInformationView: FC = () => {
     layout,
     description,
   } = useNodeInformationView();
-  const nodeColors = useNodeColors(nodeType);
+  const nodeColorStyle = useNodeColorStyle(nodeType);
 
   if (viewState.kind === 'skeleton') return <NodeViewSkeleton />;
   if (viewState.kind === 'not-found') {
@@ -50,9 +50,7 @@ const NodeInformationView: FC = () => {
       <div className={styles.top}>
         <div
           className={styles.nodeName}
-          // Left unset while color mode is off, so the stylesheet default applies.
-          // eslint-disable-next-line no-restricted-syntax -- the color depends on the node's type at runtime, passed to the stylesheet as a CSS variable
-          style={nodeColors ? { '--node-name-bg': nodeColors.background } as CSSProperties : undefined}
+          style={nodeColorStyle}
         >
           {getNodeIcon(nodeType || "")}
           <h1 className={styles.nodeTitle}>{nodeName}</h1>
