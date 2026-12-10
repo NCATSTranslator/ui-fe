@@ -175,12 +175,22 @@
         &.hasSelected {
           position: relative;
           + svg + .nameContainer > .nameShape .background {
-            background-color: $pathObjectSelected;
+            background-color: var(--node-bg, #{$pathObjectSelected});
           }
           &:hover {
             + svg + .nameContainer > .nameShape .background {
-              background-color: $pathObjectSelectedHover;
+              background-color: var(--node-bg-hover, #{$pathObjectSelectedHover});
             }
+          }
+          // The selected edge is also seen, so the node after the group shows its
+          // seen colors. Its variables are remapped rather than its background so
+          // every hover path (the node, the group, the next predicate, a
+          // highlight) picks the seen color up. !important is needed to beat the
+          // inline values; with color mode off both stay unset and the
+          // fallbacks apply as before.
+          &.hasSelectedSeen + svg + .nameContainer {
+            --node-bg: var(--node-bg-seen) !important;
+            --node-bg-hover: var(--node-bg-seen-hover) !important;
           }
         }
         .predicateInterior {
@@ -198,7 +208,7 @@
         }
         &:hover {
           + svg + .nameContainer > .nameShape .background {
-            background-color: $whiteHover;
+            background-color: var(--node-bg-hover, #{$whiteHover});
           }
         }
         .icon {
@@ -227,8 +237,12 @@
     transition: padding .5s ease;
     z-index: 50;
     &.isEven {
-      .nameContainer:last-child .nameInterior, .nameShape .background, .predicateInterior, .num, .pathEvidenceButton .icon {
+      .nameContainer:last-child .nameInterior, .predicateInterior, .num, .pathEvidenceButton .icon {
         background-color: $whitePathObject;
+      }
+      // --node-bg* are set by PathNode only while color mode is on.
+      .nameShape .background {
+        background-color: var(--node-bg, #{$whitePathObject});
       }
       .nameInterior {
         border-color: $whitePathObject;

@@ -1,6 +1,9 @@
    @use "@/assets/styles/variables" as *;
 
 
+// The --node-bg* variables are set inline by PathNode (useNodeColorStyle) only
+// while color mode is on. Predicates never set them, and with color mode off nodes don't either,
+// so every fallback below is the color that applies by default.
 .nameContainer,.predicateContainer,.targetContainer {
   cursor: pointer;
   display: flex;
@@ -69,7 +72,7 @@
       bottom: -10px;
       left: -10px;
       transition: $defaultAnim;
-      background-color: $grayPathObject;
+      background-color: var(--node-bg, #{$grayPathObject});
     }
 
     & > span {
@@ -124,17 +127,17 @@
       font-weight: 400;
     }
     .nameShape .background {
-      background-color: $grayPathObjectSeen;
+      background-color: var(--node-bg-seen, #{$grayPathObjectSeen});
     }
     &:before {
-      background-color: $grayPathObjectSeen;
+      background-color: var(--node-bg-seen, #{$grayPathObjectSeen});
     }
     &.isEven {
       .nameShape .background {
-        background-color: $whitePathObjectSeen;
+        background-color: var(--node-bg-seen, #{$whitePathObjectSeen});
       }
       &:before {
-        background-color: $whitePathObjectSeen;
+        background-color: var(--node-bg-seen, #{$whitePathObjectSeen});
       }
     }
   }
@@ -150,32 +153,50 @@
   &.seen + .nameContainer:hover,
   &.seen + div + .nameContainer:hover {
     .nameShape .background {
-      background-color: $grayPathObjectSeenHover !important;
+      background-color: var(--node-bg-seen-hover, #{$grayPathObjectSeenHover}) !important;
     }
     &:before {
-      background-color: $grayPathObjectSeenHover !important;
+      background-color: var(--node-bg-seen-hover, #{$grayPathObjectSeenHover}) !important;
     }
     &.isEven {
       .nameShape .background {
-        background-color: $whitePathObjectSeenHover !important;
+        background-color: var(--node-bg-seen-hover, #{$whitePathObjectSeenHover}) !important;
       }
       &:before {
-        background-color: $whitePathObjectSeenHover !important;
+        background-color: var(--node-bg-seen-hover, #{$whitePathObjectSeenHover}) !important;
       }
     }
   }
 
   // Base style for selected
+  // In color mode the nodes around a selected edge keep their type color: the
+  // resting one here, and the seen one in the block below once the edge is
+  // seen. The predicate itself sets no variable and keeps the selected color.
   &.selected,
   &.nameContainer:has(+ .predicateContainer.selected),
   &.nameContainer:has(+ svg + div .predicateContainer.selected),
   &.selected + .nameContainer.pathObject,
   &.selected + div + .nameContainer.pathObject {
     .nameShape .background {
-      background-color: $pathObjectSelected;
+      background-color: var(--node-bg, #{$pathObjectSelected});
     }
     &:before {
-      background-color: $pathObjectSelected;
+      background-color: var(--node-bg, #{$pathObjectSelected});
+    }
+  }
+
+  // Selected AND seen. Follows the edge's seen status, so marking the selected
+  // edge as unseen returns its nodes to their resting color.
+  &.seen.selected,
+  &.nameContainer:has(+ .predicateContainer.seen.selected),
+  &.nameContainer:has(+ svg + div .predicateContainer.seen.selected),
+  &.seen.selected + .nameContainer.pathObject,
+  &.seen.selected + div + .nameContainer.pathObject {
+    .nameShape .background {
+      background-color: var(--node-bg-seen, #{$pathObjectSelected});
+    }
+    &:before {
+      background-color: var(--node-bg-seen, #{$pathObjectSelected});
     }
   }
 
@@ -190,10 +211,28 @@
   &.selected + .nameContainer:hover,
   &.selected + div + .nameContainer:hover {
     .nameShape .background {
-      background-color: $pathObjectSelectedHover !important;
+      background-color: var(--node-bg-hover, #{$pathObjectSelectedHover}) !important;
     }
     &:before {
-      background-color: $pathObjectSelectedHover !important;
+      background-color: var(--node-bg-hover, #{$pathObjectSelectedHover}) !important;
+    }
+  }
+
+  // Hover override when selected AND seen AND hovered
+  &.seen.selected:hover,
+  &.nameContainer:has(+ .predicateContainer.seen.selected:hover),
+  &.nameContainer:has(+ .predicateContainer.seen.selected):hover,
+  &.nameContainer:has(+ svg + div .predicateContainer.seen.selected:hover),
+  &.nameContainer:has(+ svg + div .predicateContainer.seen.selected):hover,
+  &.seen.selected:hover + .nameContainer,
+  &.seen.selected:hover + div + .nameContainer,
+  &.seen.selected + .nameContainer:hover,
+  &.seen.selected + div + .nameContainer:hover {
+    .nameShape .background {
+      background-color: var(--node-bg-seen-hover, #{$pathObjectSelectedHover}) !important;
+    }
+    &:before {
+      background-color: var(--node-bg-seen-hover, #{$pathObjectSelectedHover}) !important;
     }
   }
 
@@ -204,20 +243,51 @@
     &.nameContainer:has(+ .predicateContainer.highlighted),
     &.nameContainer:has(+ svg + div .predicateContainer.highlighted) {
       .nameShape .background {
-        background-color: $grayPathObjectHover !important;
+        background-color: var(--node-bg-hover, #{$grayPathObjectHover}) !important;
       }
       &:before {
-        background-color: $grayPathObjectHover !important;
+        background-color: var(--node-bg-hover, #{$grayPathObjectHover}) !important;
       }
       &.isEven {
         .nameShape .background {
-          background-color: $whitePathObjectHover !important;
+          background-color: var(--node-bg-hover, #{$whitePathObjectHover}) !important;
         }
         &:before {
-          background-color: $whitePathObjectHover !important;
+          background-color: var(--node-bg-hover, #{$whitePathObjectHover}) !important;
         }
       }
     }
+
+  // Highlighted AND seen: same color as hovering a seen object, so the
+  // highlight doesn't drop a seen object back to its unseen hover color.
+  &:is(
+    .seen,
+    .nameContainer:has(+ .predicateContainer.seen),
+    .nameContainer:has(+ svg + div .predicateContainer.seen),
+    .seen + .nameContainer.pathObject,
+    .seen + div + .nameContainer.pathObject
+  ):is(
+    .highlighted,
+    .highlighted + .nameContainer,
+    .highlighted + div + .nameContainer,
+    .nameContainer:has(+ .predicateContainer.highlighted),
+    .nameContainer:has(+ svg + div .predicateContainer.highlighted)
+  ) {
+    .nameShape .background {
+      background-color: var(--node-bg-seen-hover, #{$grayPathObjectSeenHover}) !important;
+    }
+    &:before {
+      background-color: var(--node-bg-seen-hover, #{$grayPathObjectSeenHover}) !important;
+    }
+    &.isEven {
+      .nameShape .background {
+        background-color: var(--node-bg-seen-hover, #{$whitePathObjectSeenHover}) !important;
+      }
+      &:before {
+        background-color: var(--node-bg-seen-hover, #{$whitePathObjectSeenHover}) !important;
+      }
+    }
+  }
 
   // Generic hover state
   &:hover,
@@ -226,17 +296,17 @@
   &.nameContainer:has(+ .predicateContainer:hover),
   &.nameContainer:has(+ svg + div .predicateContainer:hover) {
     .nameShape .background {
-      background-color: $grayPathObjectHover !important;
+      background-color: var(--node-bg-hover, #{$grayPathObjectHover}) !important;
     }
     &:before {
-      background-color: $grayPathObjectHover !important;
+      background-color: var(--node-bg-hover, #{$grayPathObjectHover}) !important;
     }
     &.isEven {
       .nameShape .background {
-        background-color: $whitePathObjectHover !important;
+        background-color: var(--node-bg-hover, #{$whitePathObjectHover}) !important;
       }
       &:before {
-        background-color: $whitePathObjectHover !important;
+        background-color: var(--node-bg-hover, #{$whitePathObjectHover}) !important;
       }
     }
   }
@@ -290,7 +360,7 @@
   }
   &:first-child {
     &:before {
-      background-color: $grayPathObject;
+      background-color: var(--node-bg, #{$grayPathObject});
     }
     .nameShape {
       left: -10.8px;
@@ -298,10 +368,10 @@
   }
   &.isEven {
     .nameShape .background {
-      background-color: $whitePathObject;
+      background-color: var(--node-bg, #{$whitePathObject});
     }
     &:first-child::before {
-      background-color: $whitePathObject;
+      background-color: var(--node-bg, #{$whitePathObject});
     }
   }
   svg {
