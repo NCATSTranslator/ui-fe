@@ -40,8 +40,9 @@ const renderArrayValue = (value: unknown[]): ReactNode => {
 };
 
 export const renderValue = (value: unknown): ReactNode => {
-  if (typeof value === "string") return value;
-  if (typeof value === "number") return String(value);
+  // A lone value is shown as a one-row list so it matches the sections beside it
+  if (typeof value === "string") return renderList([value]);
+  if (typeof value === "number") return renderList([String(value)]);
   if (Array.isArray(value)) return renderArrayValue(value);
   if (typeof value !== "object" || value === null) return null;
   const entries = Object.values(value).flat().filter(Boolean);
@@ -59,24 +60,33 @@ const getHostname = (url: string): string | null => {
 };
 
 /**
- * Display order for annotation sections, as "category.key" using the keys the
- * backend emits.
+ * Display order for the left column's sections, as "category.key" using the keys the backend
+ * emits. Sections named in neither column's list also go in the left column, after these.
  */
-const _ANNOTATION_SECTION_ORDER: string[] = [
-  "chemical.roles",
-  "chemical.approval",
+const _PRIMARY_SECTION_ORDER: string[] = [
   "chemical.indications",
   "chemical.synonyms",
-  "chemical.otc_status",
-  "chemical.clinical_trials",
+  "disease.synonyms",
   "gene.species",
   "gene.tdl",
-  "disease.synonyms",
+  "chemical.clinical_trials",
   "disease.clinical_trials",
+];
+
+/**
+ * The sections shown in the right column, in display order.
+ */
+const _SECONDARY_SECTION_ORDER: string[] = [
+  "chemical.roles",
+  "chemical.approval",
+  "chemical.otc_status",
   "chemical.curies",
   "gene.curies",
   "disease.curies",
 ];
+
+/** Display order across both columns: left-column sections, then right-column ones. */
+const _ANNOTATION_SECTION_ORDER: string[] = [..._PRIMARY_SECTION_ORDER, ..._SECONDARY_SECTION_ORDER];
 
 /**
  * Orders annotation fields by _ANNOTATION_SECTION_ORDER. Fields whose key is
@@ -97,21 +107,39 @@ export const sortAnnotationFields = <T extends { key: string }>(
 };
 
 /**
- * Frontend overrides for annotation source link labels. Keyed by the source id
- * the backend emits.
+ * Frontend overrides for how one annotation section is presented.
  */
 export interface AnnotationSectionOverride {
   heading?: string;
+  /** A line of explanation shown under the heading. */
+  caption?: string;
   sourceLabel?: string;
+  /** Whether the section links out to its sources. Sections do not unless this is set. */
+  showSources?: boolean;
 }
 
 /** Key of the frontend-built Object Type section, which is not an annotation. */
 export const OBJECT_TYPE_SECTION_KEY = "object_type";
 
+const CLINICAL_TRIALS_CAPTION = "These clinical trials may not directly correspond to your query.";
+
 /**
- * Allows for per-section annotation heading and source label injection.
+ * Per-section heading, caption, and source link overrides, keyed by "category.key" using the
+ * keys the backend emits.
  */
 export const _ANNOTATION_SECTION_OVERRIDES: Record<string, AnnotationSectionOverride> = {
+  "chemical.roles": {
+    heading: "Chemical Classifications"
+  },
+  "chemical.indications": {
+    caption: "This drug has been indicated for application with the following conditions:"
+  },
+  "chemical.clinical_trials": {
+    caption: CLINICAL_TRIALS_CAPTION
+  },
+  "disease.clinical_trials": {
+    caption: CLINICAL_TRIALS_CAPTION
+  },
   "chemical.otc_status": {
     heading: "Availability"
   },
@@ -126,7 +154,8 @@ export const _ANNOTATION_SECTION_OVERRIDES: Record<string, AnnotationSectionOver
   },
   "gene.tdl": {
     heading: "Target Development Level",
-    sourceLabel: "Learn more about Target Development Levels"
+    sourceLabel: "Learn more about Target Development Levels",
+    showSources: true
   },
   [OBJECT_TYPE_SECTION_KEY]: {
     sourceLabel: "Learn more about the Biolink Model"
@@ -141,6 +170,48 @@ export const getAnnotationSectionHeading = (
   key: string,
   overrides: Record<string, AnnotationSectionOverride> = _ANNOTATION_SECTION_OVERRIDES,
 ): string => overrides[sectionKey]?.heading ?? formatLabel(key);
+
+/**
+ * The line of explanation under an annotation section's heading, if it has one.
+ */
+export const getAnnotationSectionCaption = (
+  sectionKey: string,
+  overrides: Record<string, AnnotationSectionOverride> = _ANNOTATION_SECTION_OVERRIDES,
+): string | undefined => overrides[sectionKey]?.caption;
+
+/**
+ * Whether an annotation section links out to its sources.
+ */
+export const showsAnnotationSources = (
+  sectionKey: string,
+  overrides: Record<string, AnnotationSectionOverride> = _ANNOTATION_SECTION_OVERRIDES,
+): boolean => overrides[sectionKey]?.showSources === true;
+
+/** The annotation sections each column of the view shows, top to bottom. */
+export interface NodeInformationLayout<T> {
+  primary: T[];
+  secondary: T[];
+}
+
+/**
+ * Decides which column each annotation section goes in and in what order. Sections named in
+ * secondaryOrder go in the right column; every other section goes in the left one.
+ */
+export const getNodeInformationLayout = <T extends { key: string }>(
+  fields: T[],
+  primaryOrder: string[] = _PRIMARY_SECTION_ORDER,
+  secondaryOrder: string[] = _SECONDARY_SECTION_ORDER,
+): NodeInformationLayout<T> => {
+  const primary: T[] = [];
+  const secondary: T[] = [];
+  for (const field of fields) {
+    (secondaryOrder.includes(field.key) ? secondary : primary).push(field);
+  }
+  return {
+    primary: sortAnnotationFields(primary, primaryOrder),
+    secondary: sortAnnotationFields(secondary, secondaryOrder),
+  };
+};
 
 /**
  * The user-facing label for an annotation source linkout.

@@ -29,7 +29,6 @@ const ClinicalTrialsAnnotation: FC<ClinicalTrialsAnnotationProps> = ({ nctIds, n
 
   return (
     <div className={styles.clinicalTrialsAnnotation}>
-      <p className={styles.description}>These clinical trials are related to {nodeName} and may not directly correspond to your query.</p>
       <AnnotationList
         items={trials.map((trial) => (
           <div key={trial.nctId} className={styles.trialItem}>
