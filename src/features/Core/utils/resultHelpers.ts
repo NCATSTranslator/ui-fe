@@ -1,6 +1,7 @@
 import { Path, ResultSet, ResultEdge, ResultNode } from '@/features/ResultList/types/results.d';
 import { getEdgeById, getEdgesByIds, getNodeById, getPathByIdShallow, getRawEdgeById } from '@/features/ResultList/slices/resultsSlice';
 import { isNodeIndex } from '@/features/ResultList/utils/resultsInteractionFunctions';
+import { getDistinctDrugLabelIds } from '@/features/Evidence/utils/drugLabels';
 
 const DEFAULT_EDGE_METADATA = {
   edge_bindings: [],
@@ -19,6 +20,7 @@ const EMPTY_EDGE: ResultEdge = {
   predicate: "",
   predicate_url: "",
   description: "",
+  drug_labels: [],
   provenance: [],
   publications: {},
   signature: "",
@@ -134,6 +136,16 @@ export const getPathCount = (resultSet: ResultSet, paths: (string | Path)[]): nu
 
 const mergeArrays = <T,>(arr1: T[], arr2: T[]): T[] => Array.from(new Set([...arr1, ...arr2]));
 
+/** Merges two arrays of objects, keeping the first item seen for each key. */
+const mergeBy = <T,>(arr1: T[], arr2: T[], getKey: (item: T) => string): T[] => {
+  const merged = new Map<string, T>();
+  for (const item of [...arr1, ...arr2]) {
+    const key = getKey(item);
+    if (!merged.has(key)) merged.set(key, item);
+  }
+  return [...merged.values()];
+};
+
 const mergePublications = (target: ResultEdge, source: ResultEdge) => {
   for (const [key, value] of Object.entries(source.publications)) {
     if (!target.publications[key]) {
@@ -155,6 +167,7 @@ const mergeSamePredicateEdge = (target: ResultEdge, source: ResultEdge): void =>
   target.aras = mergeArrays(target.aras, source.aras);
   target.provenance = mergeArrays(target.provenance, source.provenance);
   target.trials = mergeArrays(target.trials, source.trials);
+  target.drug_labels = mergeBy(target.drug_labels, source.drug_labels, label => `${label.id}|${label.infores}`);
   mergePublications(target, source);
 };
 
@@ -164,15 +177,15 @@ const KNOWLEDGE_LEVEL_RANK: Record<string, number> = { trusted: 2, ml: 0 };
 const getKnowledgeLevelRank = (edge: ResultEdge): number => KNOWLEDGE_LEVEL_RANK[edge.knowledge_level] ?? 1;
 
 /**
- * Distinct publication entries plus clinical trials backing an edge. Publication entries are
- * everything listed under the edge's publications: PubMed and PMC articles, drug labels, and
- * other links alike.
+ * Distinct publication entries, clinical trials, and drug labels backing an edge. Publication
+ * entries are everything listed under the edge's publications: PubMed and PMC articles and other
+ * links alike.
  */
 const getEvidenceCount = (edge: ResultEdge): number => {
   const pubIDs = new Set<string>();
   for (const pubs of Object.values(edge.publications))
     for (const pub of pubs) pubIDs.add(pub.id);
-  return pubIDs.size + new Set(edge.trials).size;
+  return pubIDs.size + new Set(edge.trials).size + getDistinctDrugLabelIds(edge.drug_labels).length;
 };
 
 const getSourceCount = (edge: ResultEdge): number => new Set(edge.provenance.map(p => p.infores)).size;

@@ -282,3 +282,19 @@ export const getQueryStatusIndicatorStatus = (
 
   return { label: 'Unknown', status: 'unknown' };
 };
+
+/**
+ * Builds the count label shown on a query card (e.g. "473 Results", or "12 Paths" for a pathfinder query)
+ * @param {UserQueryObject} query - The query to build the label for
+ * @returns {string | undefined} The label, or undefined when the count is not available yet
+ */
+export const getQueryResultCountLabel = (query: UserQueryObject): string | undefined => {
+  const { result_count, aux_graph_count } = query.data.statistics;
+  // A pathfinder query's paths are counted by its aux graphs; its result count doesn't reflect them
+  const isPathfinder = query.data.query.type === 'pathfinder';
+  const count = isPathfinder ? aux_graph_count : result_count;
+  if(count === null) return undefined;
+
+  const [singular, plural] = isPathfinder ? ['Path', 'Paths'] : ['Result', 'Results'];
+  return `${count.toLocaleString()} ${count === 1 ? singular : plural}`;
+};

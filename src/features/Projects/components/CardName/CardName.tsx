@@ -1,8 +1,9 @@
 import { FC, FormEvent, ReactNode, RefObject } from "react";
 import styles from "@/features/Projects/components/DataCard/DataCard.module.scss";
 import { Link } from "react-router-dom";
-import Highlighter from "react-highlight-words";
 import TextInput from "@/features/Core/components/TextInput/TextInput";
+import CardTitleText from "@/features/Projects/components/CardTitleText/CardTitleText";
+import { QueryTitleSegment } from "@/features/Projects/utils/queryTitleUtils";
 
 interface CardNameProps {
   icon?: ReactNode;
@@ -14,7 +15,11 @@ interface CardNameProps {
   linkTarget?: string;
   linkTo?: string;
   searchTerm?: string;
+  /** Optional secondary text rendered beneath the title */
+  subtitle?: string;
   title: string;
+  /** Optional breakdown of the title; when provided, only the term segments are bolded */
+  titleSegments?: QueryTitleSegment[];
 }
 
 const CardName: FC<CardNameProps> = ({
@@ -25,38 +30,27 @@ const CardName: FC<CardNameProps> = ({
   onFormSubmit,
   textInputRef,
   title,
+  titleSegments,
   searchTerm,
+  subtitle,
   linkTo,
   linkTarget,
 }) => {
-  const titleMatches = title.toLowerCase().includes(searchTerm?.toLowerCase() || '');
-  const titleContent = (
+  const titleLine = (
     isRenaming && onTitleChange && onFormSubmit ? (
       <form onSubmit={onFormSubmit} className={styles.titleForm}>
         <TextInput value={title} handleChange={onTitleChange} iconRightClickToReset ref={textInputRef} className={styles.titleInput}/>
       </form>
     ) : (
-      <>
-        <Highlighter
-          highlightClassName="highlight"
-          searchWords={searchTerm ? [searchTerm] : []}
-          autoEscape={true}
-          textToHighlight={title}
-        />
-        {
-          searchTerm && !titleMatches && !ignoreTitleMatch && (
-            <Highlighter
-              highlightClassName="highlight"
-              searchWords={['*']}
-              autoEscape={true}
-              textToHighlight=" *"
-              className={styles.titleMatch}
-            />
-          )
-        }
-      </>
+      <CardTitleText ignoreTitleMatch={ignoreTitleMatch} searchTerm={searchTerm} title={title} titleSegments={titleSegments} />
     )
   );
+  const titleContent = subtitle && !isRenaming ? (
+    <div className={styles.titleStack}>
+      <div className={styles.titleLine}>{titleLine}</div>
+      <div className={styles.subtitle}>{subtitle}</div>
+    </div>
+  ) : titleLine;
 
   if (linkTo && !isRenaming) {
     return (
