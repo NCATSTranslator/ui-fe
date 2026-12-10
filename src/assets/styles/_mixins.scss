@@ -1,0 +1,43 @@
+@use "./variables" as *;
+
+/// Outer box of a full-page entity view. Fills the main scroll area but grows with its content
+/// instead of shrinking under the header and footer.
+@mixin viewContainer {
+  padding: 0 $l $m;
+  flex: 1 0 auto;
+  width: calc(100% - #{$l * 2});
+  max-width: $maxWidth;
+  margin: 0 auto;
+}
+
+/// Column template of the two-column entity views from tablet width up, wider column first.
+@mixin splitColumnTemplate {
+  @media screen and (min-width: $medium) {
+    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
+  }
+}
+
+/// Two-column grid: stacked on narrow screens, side by side from tablet width up, with a
+/// divider between the columns either way. The including module names its second column
+/// `.secondary`.
+@mixin splitColumns($columnGap: $m) {
+  .secondary {
+    margin-top: $m;
+    padding-top: $m;
+    border-top: 1px solid $midGray;
+  }
+
+  @include splitColumnTemplate;
+
+  @media screen and (min-width: $medium) {
+    column-gap: $columnGap;
+
+    .secondary {
+      margin-top: 0;
+      padding-top: 0;
+      padding-left: $columnGap;
+      border-top: none;
+      border-left: 1px solid $midGray;
+    }
+  }
+}
