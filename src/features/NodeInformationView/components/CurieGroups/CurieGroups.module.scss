@@ -1,0 +1,34 @@
+@use "@/assets/styles/variables" as *;
+
+.group {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  column-gap: $s;
+  align-items: start;
+}
+
+.ids {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: $xxs;
+}
+
+.idList {
+  margin: 0;
+  line-height: inherit;
+  overflow-wrap: anywhere;
+}
+
+// Sized to sit under the identifiers, at regular weight; the button underlines itself on hover.
+// Scoped under .ids to outrank the button's own label rule.
+.ids .toggle span {
+  font-size: $bodyTwoSize;
+  font-weight: 400;
+}
+
+.label {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
