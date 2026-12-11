@@ -1,0 +1,48 @@
+@use "@/assets/styles/variables" as *;
+
+.section {
+  display: flex;
+  flex-direction: column;
+  gap: $xs;
+  min-width: 0;
+  padding: $m 0;
+  border-top: 1px solid $midGray;
+  &:first-child {
+    padding-top: 0;
+    border-top: none;
+  }
+  &:last-child {
+    padding-bottom: 0;
+  }
+}
+
+.header {
+  display: flex;
+  flex-direction: column;
+  gap: $xxxs;
+}
+
+.heading {
+  font-size: $subOneSize;
+  font-weight: 800;
+  color: $black;
+  margin: 0;
+}
+
+.caption {
+  font-size: $captionSize;
+  line-height: 1.4;
+  color: $darkGray;
+  margin: 0;
+}
+
+.sourceLinks {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  column-gap: $s;
+  row-gap: $xxs;
+  a {
+    font-size: $bodyTwoSize;
+  }
+}

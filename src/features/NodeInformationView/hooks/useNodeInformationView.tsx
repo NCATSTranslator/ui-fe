@@ -3,10 +3,13 @@ import { useParams } from "react-router-dom";
 import { useSelector } from "react-redux";
 import { getQueryStatusById } from "@/features/ResultList/slices/queryStatusSlice";
 import { capitalizeAllWords, getFormattedNodeDisplayName } from "@/features/Core/utils/stringFormatters";
-import { getAnnotationSectionHeading, getNodeBiolinkLink, isEmptyAnnotationValue, renderList, renderValue, sortAnnotationFields } from "@/features/NodeInformationView/utils/utilities";
+import { getAnnotationSectionCaption, getAnnotationSectionHeading, getNodeBiolinkLink, getNodeInformationLayout, isEmptyAnnotationValue, renderList, renderValue, showsAnnotationSources } from "@/features/NodeInformationView/utils/utilities";
+import { getClinicalPhase } from "@/features/NodeInformationView/utils/clinicalPhases";
 import useNodeTypeDefinition from "@/features/NodeInformationView/hooks/useNodeTypeDefinition";
 import ClinicalTrialsAnnotation from "@/features/NodeInformationView/components/ClinicalTrialsAnnotation/ClinicalTrialsAnnotation";
 import AnnotationLink from "@/features/NodeInformationView/components/AnnotationLink/AnnotationLink";
+import AnnotationText from "@/features/NodeInformationView/components/AnnotationText/AnnotationText";
+import CurieGroups from "@/features/NodeInformationView/components/CurieGroups/CurieGroups";
 import { useCanvasNodeEntity } from "@/features/Canvas/hooks/useCanvasEntityRoute";
 import useCanvasEntityViewState from "@/features/Canvas/hooks/useCanvasEntityViewState";
 import type { AnnotationSource, ChebiRole, CurieEntry, Indication, ResultNode } from "@/features/ResultList/types/results.d";
@@ -59,39 +62,11 @@ const Indications: FC<AnnotationOverrideProps> = ({ value }) => (
   </>
 );
 
-// Each identifier links out to its resolved url when the backend could
-// resolve one, and renders as plain text otherwise.
 const CurieList: FC<AnnotationOverrideProps> = ({ value }) => (
-  <>
-    {renderList(
-      (value as CurieEntry[])
-        .filter(entry => isNonEmptyString(entry?.curie))
-        .map(entry => entry.url
-          ? <AnnotationLink key={entry.curie} href={entry.url}>{entry.curie}</AnnotationLink>
-          : <span key={entry.curie}>{entry.curie}</span>)
-    )}
-  </>
+  <CurieGroups entries={value as CurieEntry[]} />
 );
 
-const ANNOTATION_OVERRIDES: Record<string, Record<string, FC<AnnotationOverrideProps>>> = {
-  chemical: {
-    clinical_trials: ClinicalTrials,
-    curies: CurieList,
-    indications: Indications,
-    roles: ChemicalRoleList,
-    synonyms: ChemicalSynonymList,
-  },
-  disease: {
-    clinical_trials: ClinicalTrials,
-    curies: CurieList,
-    synonyms: SynonymList,
-  },
-  gene: {
-    curies: CurieList,
-  },
-};
-
-// Annotations rendered outside the section list: descriptions at the top of the tab,
+// Annotations rendered outside the section list: descriptions in the Description section,
 // the gene's full name directly under the node title.
 const EXCLUDED_ANNOTATIONS = new Set(["descriptions", "gene.name"]);
 
@@ -138,12 +113,57 @@ const getNodeInformationViewState = (params: {
   return { kind: 'ready' };
 };
 
-interface AnnotationField {
+export interface AnnotationField {
   key: string;
   heading: string;
+  /** A line of explanation shown under the heading. */
+  caption?: string;
   content: ReactNode;
   sources: AnnotationSource[];
 }
+
+/**
+ * What a builder contributes to its section. The heading and caption are only given when they
+ * depend on the value; otherwise the section keeps the ones its key maps to.
+ */
+type AnnotationFieldBody = Pick<AnnotationField, "content"> & Partial<Pick<AnnotationField, "heading" | "caption">>;
+
+type AnnotationFieldBuilder = (props: AnnotationOverrideProps) => AnnotationFieldBody | null;
+
+/** A builder for a section whose content is a component and whose heading and caption are the defaults. */
+const rendersWith = (Content: FC<AnnotationOverrideProps>): AnnotationFieldBuilder =>
+  (props) => ({ content: <Content {...props} /> });
+
+/**
+ * Sections that are not rendered straight from their value, keyed by "category.key" using the
+ * keys the backend emits. A builder returns null when the value gives it nothing to show, which
+ * leaves the section out.
+ */
+const ANNOTATION_FIELD_BUILDERS: Record<string, AnnotationFieldBuilder> = {
+  // The furthest phase the chemical has reached names the section
+  "chemical.approval": ({ value }) => {
+    const phase = getClinicalPhase(value);
+    if (!phase) return null;
+    return {
+      heading: phase.heading,
+      caption: phase.caption,
+      content: <AnnotationText>{phase.description}</AnnotationText>,
+    };
+  },
+  "chemical.clinical_trials": rendersWith(ClinicalTrials),
+  "chemical.curies": rendersWith(CurieList),
+  "chemical.indications": rendersWith(Indications),
+  "chemical.otc_status": ({ value }) => {
+    const label = (value as { label?: unknown } | null)?.label;
+    return isNonEmptyString(label) ? { content: renderList([label]) } : null;
+  },
+  "chemical.roles": rendersWith(ChemicalRoleList),
+  "chemical.synonyms": rendersWith(ChemicalSynonymList),
+  "disease.clinical_trials": rendersWith(ClinicalTrials),
+  "disease.curies": rendersWith(CurieList),
+  "disease.synonyms": rendersWith(SynonymList),
+  "gene.curies": rendersWith(CurieList),
+};
 
 const buildAnnotationField = (
   categoryKey: string,
@@ -154,14 +174,16 @@ const buildAnnotationField = (
 ): AnnotationField | null => {
   const fieldKey = `${categoryKey}.${key}`;
   const heading = getAnnotationSectionHeading(fieldKey, key);
+  const caption = getAnnotationSectionCaption(fieldKey);
   const { value } = section;
-  const sources = section.metadata?.sources ?? [];
-  const Override = ANNOTATION_OVERRIDES[categoryKey]?.[key];
-  if (Override) {
-    return { key: fieldKey, heading, content: <Override value={value} nodeName={nodeName} nodeType={nodeType ?? ""} />, sources };
+  const sources = showsAnnotationSources(fieldKey) ? section.metadata?.sources ?? [] : [];
+  const buildBody = ANNOTATION_FIELD_BUILDERS[fieldKey];
+  if (buildBody) {
+    const body = buildBody({ value, nodeName, nodeType: nodeType ?? "" });
+    return body ? { key: fieldKey, heading, caption, sources, ...body } : null;
   }
   const content = renderValue(value);
-  return content === null ? null : { key: fieldKey, heading, content, sources };
+  return content === null ? null : { key: fieldKey, heading, caption, content, sources };
 };
 
 const buildAnnotationFields = (
@@ -179,7 +201,7 @@ const buildAnnotationFields = (
       if (field) fields.push(field);
     }
   }
-  return sortAnnotationFields(fields);
+  return fields;
 };
 
 interface NodeDescription {
@@ -225,6 +247,12 @@ const useNodeInformationView = () => {
       node_category: nodeType ?? undefined,
     });
   }, [node, nodeId, nodeType]);
+  // The hook re-runs far more often than the node changes, and every run would otherwise hand
+  // the view a fresh element tree for each section.
+  const layout = useMemo(
+    () => getNodeInformationLayout(buildAnnotationFields(node, nodeName ?? "", nodeType)),
+    [node, nodeName, nodeType],
+  );
   const { showCanvasSkeleton, showCanvasNotFound } = useCanvasEntityViewState({
     isCanvasOnlyMode,
     isLoading: query.isLoading,
@@ -248,7 +276,7 @@ const useNodeInformationView = () => {
     geneFullName: getGeneFullName(node),
     nodeBiolinkLink: node ? getNodeBiolinkLink(node) : "https://biolink.github.io/biolink-model/",
     nodeTypeDefinition,
-    annotationFields: buildAnnotationFields(node, nodeName ?? "", nodeType),
+    layout,
     description: getNodeDescription(node),
   };
 };

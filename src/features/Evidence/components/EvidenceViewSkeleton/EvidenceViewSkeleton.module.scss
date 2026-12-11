@@ -1,14 +1,11 @@
 @use "@/assets/styles/variables" as *;
+@use "@/assets/styles/mixins" as *;
 
 .container {
-  padding: 0 $l $m;
-  flex: 1 0 auto;
-  width: calc(100% - #{$l * 2});
+  @include viewContainer;
   display: grid;
   grid-template-rows: auto auto auto 1fr;
   gap: $xs;
-  max-width: $maxWidth;
-  margin: 0 auto;
 }
 
 .labelRow {
@@ -28,10 +25,7 @@
   grid-template-columns: minmax(0, 1fr);
   gap: $m;
   align-content: start;
-
-  @media screen and (min-width: $medium) {
-    grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  }
+  @include splitColumnTemplate;
 }
 
 .column {

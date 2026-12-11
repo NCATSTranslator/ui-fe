@@ -1,112 +1,55 @@
 @use "@/assets/styles/variables" as *;
-
-$nodeInformationViewMaxWidth: calc(640px + ($m * 2));
+@use "@/assets/styles/mixins" as *;
 
 .nodeInformationView {
+  @include viewContainer;
   background-color: $white;
-  max-width: $maxWidth;
-  width: 100%;
-  margin: 0 auto;
-  padding: 0 $l;
-  .top, .tabs {
-    width: 100%;
-    max-width: $nodeInformationViewMaxWidth;
-    margin: 0 auto;
-  }
-  .tabListWrapper > div {
-    width: 100%;
-  }
-  .tabList {
-    width: 100%;
-    max-width: $nodeInformationViewMaxWidth;
-    margin: 0 auto;
-  }
-  .tabs {
-    flex: 1;
-    min-height: 0;
-    display: flex;
-    flex-direction: column;
-  }
-  .tabFade {
-    flex: 1;
-    min-height: 0;
-    overflow: hidden;
-  }
-  .tabContent {
-    height: 100%;
-    overflow: hidden;
-    max-width: $nodeInformationViewMaxWidth;
-    margin: 0 auto;
-  }
-  .information {
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-    overflow-y: auto;
-    padding-bottom: $l;
-    & > .section:first-of-type {
-      padding-top: 0;
-      border-top: none;
-    }
-    .section {
-      display: flex;
-      flex-direction: column;
-      gap: $xs;
-      border-top: 1px solid $midGray;
-      padding: $m 0;
-      & > p:last-child {
-        margin-bottom: 0;
-      }
-    }
-  }
+}
 
-  $descriptionLineHeight: 1.5;
-  $descriptionPadding: 12px;
-  $descriptionVisibleLines: 6.5;
-  .description {
-    box-sizing: border-box;
-    margin: 0;
-    padding: $descriptionPadding;
-    line-height: $descriptionLineHeight;
-    background-color: $lightGray;
-    max-height: calc(#{$descriptionVisibleLines} * #{$descriptionLineHeight}em + #{$descriptionPadding} * 2);
-    overflow-y: auto;
-    overflow-x: hidden;
-    overflow-wrap: anywhere;
+.top {
+  margin-bottom: $m;
+}
+
+.nodeName {
+  display: inline-flex;
+  align-items: center;
+  gap: $xxs;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: $xxs $xs;
+  border-radius: $defaultBorderRadius;
+  // --node-bg is set inline from the node's type while color mode is on
+  background-color: var(--node-bg, #{$palePurple});
+  svg {
+    flex-shrink: 0;
   }
-  .sourceLinks {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    column-gap: $s;
-    row-gap: $xxs;
-  }
-  .sourceLinks a {
-    font-size: $bodyTwoSize;
-  }
-  .sectionTitle {
-    font-size: $subOneSize;
-    font-weight: 800;
-    margin-bottom: 0;
-    .subtitle {
-      color: $darkGray;
-      font-weight: 400;
-    }
-  }
-  .nodeFullName {
-    font-size: 14px;
-    line-height: 1.25;
-    color: $darkGray;
-    margin: $xxs 0 0;
-  }
-  .nodeName {
-    display: flex;
-    align-items: center;
-    gap: $xxs;
-  }
-  .nodeTitle {
-    font-size: $h6Size;
-    color: $black;
-    margin: 0;
-  }
+}
+
+.nodeTitle {
+  min-width: 0;
+  font-size: $h6Size;
+  color: $black;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.nodeFullName {
+  font-size: 14px;
+  line-height: 1.25;
+  color: $darkGray;
+  margin: $xxs 0 0;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.column {
+  min-width: 0;
+}
+
+// Both columns present: stacked on narrow screens, side by side from tablet width up
+.split {
+  @include splitColumns($l);
 }
