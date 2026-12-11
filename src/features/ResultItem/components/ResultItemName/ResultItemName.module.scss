@@ -1,8 +1,18 @@
    @use "@/assets/styles/variables" as *;
+@use "@/assets/styles/mixins" as *;
 
 .nameContainer {
   display: flex;
   align-items: center;
+}
+// Wraps a node's icon and name. Invisible to layout until color mode turns it
+// into a padded chip, so names look unchanged while color mode is off.
+.chip {
+  display: contents;
+  &.colored {
+    @include nodeChip;
+    min-width: 0;
+  }
 }
 .name, .name span, .name mark {
   font-size: $h6Size;
