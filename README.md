@@ -137,7 +137,6 @@ For local frontend-only development, run `npm start` to launch the Vite dev serv
 - `npm start` — Start development server with Vite
 - `npm run build` — Type-check and build for production
 - `npm run serve` — Preview production build
-- `npm run analyze` — Analyze bundle size
 - `npm test` — Run unit tests with Vitest
 - `npm run test:watch` — Run Vitest in watch mode
 - `npm run test:coverage` — Run Vitest with coverage
