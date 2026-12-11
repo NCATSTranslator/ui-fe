@@ -1,4 +1,5 @@
 @use "@/assets/styles/variables" as *;
+@use "@/assets/styles/mixins" as *;
 
 .chromeButton {
   display: flex;
@@ -51,14 +52,11 @@
   align-items: center;
   align-self: flex-start;
   width: fit-content;
-  max-width: 100%;
   min-width: 0;
-  padding: 4px 8px;
   // --node-bg / --node-bg-hover are set inline (useNodeColorStyle) only while
   // color mode is on; otherwise chips keep this default background.
-  background-color: var(--node-bg, #{$palePurple});
+  @include nodeChipSurface;
   color: $black;
-  border-radius: 4px;
   box-shadow: none;
   transition: box-shadow 0.2s ease, background-color 0.2s ease;
 

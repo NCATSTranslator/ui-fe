@@ -41,3 +41,24 @@
     }
   }
 }
+
+/// Padded, rounded surface behind a node. The background reads `--node-bg`, which is set inline
+/// from the node's type while color mode is on, and falls back to `$fallback` otherwise.
+@mixin nodeChipSurface($fallback: $palePurple) {
+  max-width: 100%;
+  padding: $xxs $xs;
+  border-radius: $defaultBorderRadius;
+  background-color: var(--node-bg, #{$fallback});
+}
+
+/// Inline chip holding a node's icon and name on a `nodeChipSurface`.
+@mixin nodeChip($fallback: $palePurple) {
+  @include nodeChipSurface($fallback);
+  display: inline-flex;
+  align-items: center;
+  gap: $xxs;
+  box-sizing: border-box;
+  svg {
+    flex-shrink: 0;
+  }
+}
