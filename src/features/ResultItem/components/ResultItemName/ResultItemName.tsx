@@ -5,6 +5,9 @@ import { formatBiolinkNode, getFormattedPathfinderName } from "@/features/Core/u
 import { getNodeIcon } from "@/features/Core/utils/entityLinks";
 import Highlighter from "react-highlight-words";
 import ArrowIcon from "@/assets/icons/directional/Arrows/Arrow Right.svg?react";
+import { useColorModeEnabled } from "@/features/Core/hooks/useNodeColors";
+import { getNodeColorStyle } from "@/features/Core/utils/nodeColors";
+import { joinClasses } from "@/features/Core/utils/classHelpers";
 
 type ResultItemNameProps = {
   isPathfinder?: boolean;
@@ -16,6 +19,7 @@ type ResultItemNameProps = {
 }
 
 const ResultItemName: FC<ResultItemNameProps> = ( {isPathfinder = false, subjectNode, objectNode, item, activeEntityFilters, nameString }) => {
+  const colorModeEnabled = useColorModeEnabled();
 
   if(!subjectNode || !objectNode) {
     console.warn("Cannot generate result item name, subject or object node prop is missing."); 
@@ -24,19 +28,10 @@ const ResultItemName: FC<ResultItemNameProps> = ( {isPathfinder = false, subject
 
   const icon: ReactNode = getNodeIcon(subjectNode.types[0]);
   const pathfinderNameArray = (isPathfinder) ? item.drug_name.split("/") : null;
-  const subjectIcon: ReactNode | null = subjectNode?.types.length > 0 ? icon : null;
-  const objectIcon: ReactNode | null = objectNode?.types.length > 0 ? getNodeIcon(objectNode.types[0]) : null;
 
-  const getPFNameString = (index: number, isNotLastItem: boolean, name: string, subject: ResultNode, object: ResultNode ) => {
-    let pfNameString = "";
-    if(index === 0 || !isNotLastItem) {
-      let type = (index === 0) ? subject.types[0]: object.types[0];
-      pfNameString = formatBiolinkNode(name, type, null);
-    } else {
-      pfNameString = getFormattedPathfinderName(name);
-    }
-    return pfNameString;
-  }
+  // The chip only takes up space while color mode is on; otherwise its children lay out as before
+  const chipClass = joinClasses(styles.chip, colorModeEnabled && styles.colored);
+  const getChipStyle = (type: string | undefined) => colorModeEnabled ? getNodeColorStyle(type) : undefined;
 
   return (
     <>
@@ -46,32 +41,31 @@ const ResultItemName: FC<ResultItemNameProps> = ( {isPathfinder = false, subject
           <>
             {
               pathfinderNameArray?.map( (name, i) => {
-                const isNotLastItem = (i < pathfinderNameArray.length - 1);
-                const pfNameString = getPFNameString(i, isNotLastItem, name, subjectNode, objectNode);
-                const originalBiolinkName = `biolink:${pfNameString.replaceAll(" ", "_")}`;
+                const isLastItem = (i === pathfinderNameArray.length - 1);
+                // The first and last segments are the result's subject and object; the rest name a node type
+                let endNode: ResultNode | null = null;
+                if(i === 0) endNode = subjectNode;
+                else if(isLastItem) endNode = objectNode;
+                const pfNameString = endNode
+                  ? formatBiolinkNode(name, endNode.types[0], null)
+                  : getFormattedPathfinderName(name);
+                const pfNodeType = endNode
+                  ? endNode.types[0]
+                  : `biolink:${pfNameString.replaceAll(" ", "_")}`;
                 return (
-                  <span className={styles.nameContainer} title={pfNameString}>
+                  <span key={i} className={styles.nameContainer} title={pfNameString}>
+                    <span className={chipClass} style={getChipStyle(pfNodeType)}>
+                      {getNodeIcon(pfNodeType)}
+                      <Highlighter
+                        highlightClassName="highlight"
+                        searchWords={activeEntityFilters}
+                        autoEscape={true}
+                        textToHighlight={pfNameString}
+                        className={`${styles.name}`}
+                      />
+                    </span>
                     {
-                      i === 0 &&
-                      subjectIcon
-                    }
-                    {
-                      !isNotLastItem &&
-                      objectIcon
-                    }
-                    {
-                      i !== 0 && isNotLastItem &&
-                      getNodeIcon(originalBiolinkName)
-                    }
-                    <Highlighter
-                      highlightClassName="highlight"
-                      searchWords={activeEntityFilters}
-                      autoEscape={true}
-                      textToHighlight={pfNameString}
-                      className={`${styles.name}`}
-                    />
-                    {
-                      (isNotLastItem) &&
+                      !isLastItem &&
                       <ArrowIcon className={styles.arrow}/>
                     }
                   </span>
@@ -80,7 +74,7 @@ const ResultItemName: FC<ResultItemNameProps> = ( {isPathfinder = false, subject
             }
           </>
         :
-          <>
+          <span className={chipClass} style={getChipStyle(subjectNode.types[0])}>
             <span className={styles.icon}>{icon}</span>
             <span className={styles.name} title={nameString}>
               <Highlighter
@@ -90,7 +84,7 @@ const ResultItemName: FC<ResultItemNameProps> = ( {isPathfinder = false, subject
                 textToHighlight={nameString}
               />
             </span>
-          </>
+          </span>
       }
     </>
   )
