@@ -5,6 +5,7 @@ import Tooltip from '@/features/Core/components/Tooltip/Tooltip';
 import NodeTooltipContent from '@/features/Core/components/Tooltips/NodeTooltipContent';
 import { nodeToTooltipProps } from '@/features/Core/components/Tooltips/tooltipMappers';
 import { getNodeIcon } from '@/features/Core/utils/entityLinks';
+import { useNodeColorStyle } from '@/features/Core/hooks/useNodeColors';
 import { joinClasses } from '@/features/Core/utils/classHelpers';
 import { ResultNode } from '@/features/ResultList/types/results.d';
 import { useCanvasContextMenu } from '@/features/Canvas/components/CanvasContextMenu/CanvasContextMenu';
@@ -57,6 +58,8 @@ const PathNode: FC<PathNodeProps> = ({
     showDragCursor: showNodeDragCursor,
   } = useResultEntityDraggable({ type: 'node', data: { id: node.id, pk } });
 
+  const colorStyle = useNodeColorStyle(node.types[0]);
+
   const nodeTooltipProps = nodeToTooltipProps(node);
   const nodeNameString = nodeTooltipProps.nameString || node.id || 'Unknown';
 
@@ -76,6 +79,7 @@ const PathNode: FC<PathNodeProps> = ({
     <span
       ref={setNodeDragRef}
       className={nodeClass}
+      style={colorStyle}
       data-tooltip-id={`${uid}`}
       data-node-id={node.id}
       onClick={(e)=> {e.stopPropagation(); onNodeClick(node);}}

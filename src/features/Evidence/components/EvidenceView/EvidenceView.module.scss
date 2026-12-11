@@ -1,12 +1,8 @@
 @use "@/assets/styles/variables" as *;
+@use "@/assets/styles/mixins" as *;
 
 .evidenceViewWrapper {
-  padding: 0 $l $m;
-  // Fill the main scroll area but grow with the evidence sections instead of shrinking under the header and footer.
-  flex: 1 0 auto;
-  width: calc(100% - #{$l * 2});
-  max-width: $maxWidth;
-  margin: 0 auto;
+  @include viewContainer;
   display: flex;
   flex-direction: column;
 }
