@@ -6,9 +6,11 @@ import {
   showsAnnotationSources,
   getAnnotationSourceLabel,
   getBiolinkSource,
+  getGeneFullName,
   OBJECT_TYPE_SECTION_KEY,
   sortAnnotationFields,
 } from "./utilities";
+import type { ResultNode } from "@/features/ResultList/types/results.d";
 
 describe("getAnnotationSourceLabel", () => {
   it("uses the backend-supplied name", () => {
@@ -166,5 +168,39 @@ describe("sortAnnotationFields", () => {
     const input = [field("b"), field("a")];
     sortAnnotationFields(input, ["a", "b"]);
     expect(input.map(f => f.key)).toEqual(["b", "a"]);
+  });
+});
+
+describe("getGeneFullName", () => {
+  const makeNode = (types: string[], name: unknown): ResultNode => ({
+    types,
+    annotations: { chemical: {}, disease: {}, gene: { name: name === undefined ? null : { value: name, metadata: { sources: null } } } },
+  } as unknown as ResultNode);
+
+  it("returns the capitalized full name for a gene node", () => {
+    expect(getGeneFullName(makeNode(["biolink:Gene"], "peripheral myelin protein 22"))).toBe("Peripheral Myelin Protein 22");
+  });
+
+  it("returns the full name for a protein node", () => {
+    expect(getGeneFullName(makeNode(["biolink:Protein"], "myelin protein zero"))).toBe("Myelin Protein Zero");
+  });
+
+  it("finds a gene category that is not the first type", () => {
+    expect(getGeneFullName(makeNode(["biolink:NamedThing", "biolink:Gene"], "peripheral myelin protein 22"))).toBe("Peripheral Myelin Protein 22");
+  });
+
+  it("ignores a gene name annotation on a non-gene node", () => {
+    expect(getGeneFullName(makeNode(["biolink:PhenotypicFeature"], "tinnitus"))).toBeNull();
+    expect(getGeneFullName(makeNode(["biolink:Disease"], "charcot-marie-tooth disease"))).toBeNull();
+  });
+
+  it("returns null when a gene node has no usable name", () => {
+    expect(getGeneFullName(makeNode(["biolink:Gene"], undefined))).toBeNull();
+    expect(getGeneFullName(makeNode(["biolink:Gene"], "   "))).toBeNull();
+    expect(getGeneFullName(makeNode(["biolink:Gene"], 42))).toBeNull();
+  });
+
+  it("returns null without a node", () => {
+    expect(getGeneFullName(null)).toBeNull();
   });
 });

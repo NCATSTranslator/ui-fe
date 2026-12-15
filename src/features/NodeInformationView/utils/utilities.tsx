@@ -1,6 +1,8 @@
 import { ReactNode } from "react";
 import { AnnotationSource, ResultNode } from "@/features/ResultList/types/results";
 import AnnotationList from "@/features/NodeInformationView/components/AnnotationList/AnnotationList";
+import { capitalizeAllWords } from "@/features/Core/utils/stringFormatters";
+import { isBiolinkGeneCategory } from "@/features/Query/utils/biolinkCategories";
 
 export const formatLabel = (key: string): string =>
   key.replace(/_/g, " ").replace(/\b\w/g, c => c.toUpperCase());
@@ -246,3 +248,22 @@ export const getBiolinkSource = (url: string): AnnotationSource => ({
   name: "Biolink Model",
   url,
 });
+
+/**
+ * Annotation payloads come from external sources that can omit fields the types
+ * promise, so entries without a usable string are dropped rather than rendered.
+ */
+export const isNonEmptyString = (value: unknown): value is string =>
+  typeof value === "string" && value.trim() !== "";
+
+/**
+ * The gene's full name, which is displayed under the node title rather than as a section.
+ * Only gene and protein nodes have one: the backend can fill the gene name annotation for
+ * other node types (e.g. phenotypes) with the node's own name, which would repeat the title.
+ */
+export const getGeneFullName = (node: ResultNode | null): string | null => {
+  if (!node?.types?.some(isBiolinkGeneCategory)) return null;
+  const fullName = node.annotations?.gene?.name?.value;
+  if (!isNonEmptyString(fullName)) return null;
+  return capitalizeAllWords(fullName);
+};
