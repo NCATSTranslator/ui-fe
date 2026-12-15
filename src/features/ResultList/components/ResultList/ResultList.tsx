@@ -476,7 +476,7 @@ const ResultList: FC<ResultListProps> = ({ children, hidden = false }) => {
                     {
                       formattedResults.length > 0 &&
                       <ResultListBottomPagination
-                        parentStyles={styles}
+                        className={styles.pagination}
                         itemsPerPage={itemsPerPage}
                         setItemsPerPage={setItemsPerPage}
                         handlePageReset={handlePageReset}
