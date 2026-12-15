@@ -1,11 +1,10 @@
 import { Dispatch, SetStateAction, FC } from "react";
-import Select from "@/features/Core/components/Select/Select";
-import ReactPaginate from 'react-paginate';
-import ChevLeft from '@/assets/icons/directional/Chevron/Chevron Left.svg?react';
-import ChevRight from '@/assets/icons/directional/Chevron/Chevron Right.svg?react';
+import PaginationBar from "@/features/Core/components/PaginationBar/PaginationBar";
+
+const RESULTS_PER_PAGE_OPTIONS = [5, 10, 20, 50];
 
 interface ResultListBottomPaginationProps {
-  parentStyles: {[key: string]: string};
+  className?: string;
   itemsPerPage: number;
   setItemsPerPage: Dispatch<SetStateAction<number>>;
   handlePageReset: (newItemsPerPage: number, resultsLength: number) => void;
@@ -15,56 +14,30 @@ interface ResultListBottomPaginationProps {
   currentPage: number;
 }
 
-const ResultListBottomPagination: FC<ResultListBottomPaginationProps> = ({ 
-  parentStyles, 
-  itemsPerPage, 
-  setItemsPerPage, 
-  handlePageReset, 
-  handlePageClick, 
-  formattedResultsLength, 
-  pageCount, 
+const ResultListBottomPagination: FC<ResultListBottomPaginationProps> = ({
+  className,
+  itemsPerPage,
+  setItemsPerPage,
+  handlePageReset,
+  handlePageClick,
+  formattedResultsLength,
+  pageCount,
   currentPage }) => {
 
   return(
-    <div className={parentStyles.pagination}>
-      <div className={parentStyles.perPageContainer}>
-        <p className="caption">Results per Page</p>
-        <Select
-          label=""
-          name="Results Per Page"
-          handleChange={(value)=>{
-            let newVal = (typeof value === 'string') ? parseInt(value) : value; 
-            setItemsPerPage(newVal);
-            handlePageReset(newVal, formattedResultsLength);
-          }}
-          noanimate
-          className={parentStyles.perPage}
-          value={itemsPerPage}
-          >
-          <option value="5" key="0">5</option>
-          <option value="10" key="1">10</option>
-          <option value="20" key="2">20</option>
-          <option value="50" key="3">50</option>
-        </Select>
-      </div>
-      <ReactPaginate
-        breakLabel="..."
-        nextLabel={<ChevRight/>}
-        previousLabel={<ChevLeft/>}
-        onPageChange={handlePageClick}
-        pageRangeDisplayed={4}
-        marginPagesDisplayed={1}
-        pageCount={pageCount}
-        renderOnZeroPageCount={null}
-        className={`pageNums ${parentStyles.pageNums}`}
-        pageClassName='pageNum'
-        activeClassName='current'
-        previousLinkClassName={`button ${parentStyles.button}`}
-        nextLinkClassName={`button ${parentStyles.button}`}
-        disabledLinkClassName={`disabled ${parentStyles.disabled}`}
-        forcePage={currentPage}
-      />
-    </div>
+    <PaginationBar
+      className={className}
+      label="Results per Page"
+      perPage={itemsPerPage}
+      perPageOptions={RESULTS_PER_PAGE_OPTIONS}
+      onPerPageChange={(newVal) => {
+        setItemsPerPage(newVal);
+        handlePageReset(newVal, formattedResultsLength);
+      }}
+      onPageChange={handlePageClick}
+      pageCount={pageCount}
+      currentPage={currentPage}
+    />
   )
 }
 
