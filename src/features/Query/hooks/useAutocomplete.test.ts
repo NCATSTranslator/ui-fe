@@ -202,4 +202,38 @@ describe('useAutocomplete', () => {
       expect(result.current.autocompleteItems).toEqual(items);
     });
   });
+
+  describe('pending query', () => {
+    it('is pending from the call until the debounce fires', async () => {
+      const { result } = setup();
+      expect(result.current.isQueryPending).toBe(false);
+
+      act(() => result.current.delayedQuery('breast'));
+      expect(result.current.isQueryPending).toBe(true);
+
+      await act(async () => { await vi.advanceTimersByTimeAsync(DEBOUNCE_MS); });
+      expect(result.current.isQueryPending).toBe(false);
+    });
+
+    it('stops pending when a repeated query is skipped', async () => {
+      const { result } = setup();
+      await query(result, 'breast');
+
+      act(() => result.current.delayedQuery('breast '));
+      expect(result.current.isQueryPending).toBe(true);
+
+      await act(async () => { await vi.advanceTimersByTimeAsync(DEBOUNCE_MS); });
+      expect(getAutocompleteTerms).toHaveBeenCalledTimes(1);
+      expect(result.current.isQueryPending).toBe(false);
+    });
+
+    it('stops pending when suggestions are cleared', () => {
+      const { result } = setup();
+
+      act(() => result.current.delayedQuery('breast'));
+      act(() => result.current.clearAutocompleteItems());
+
+      expect(result.current.isQueryPending).toBe(false);
+    });
+  });
 });
