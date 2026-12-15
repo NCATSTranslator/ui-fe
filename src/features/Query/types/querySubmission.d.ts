@@ -64,6 +64,8 @@ export type AutocompleteConfig = {
 export type AutocompleteContext = {
   id: string;
   event?: KeyboardEvent;
+  /** True when the item was selected with the enter key rather than a click */
+  viaEnterKey?: boolean;
 }
 
 export type GeneAnnotation = {
