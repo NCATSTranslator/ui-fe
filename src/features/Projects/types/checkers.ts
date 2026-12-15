@@ -99,8 +99,8 @@ export const isUserQueryObject = (obj: unknown, warn = false): obj is UserQueryO
 
   const stats = statistics as Record<string, unknown>;
   if (!checkProperties("isUserQueryObject.data.statistics", stats, [
-    ["result_count", nullable(stats.result_count, (v) => typeof v === 'number'), "number or null", stats.result_count],
-    ["aux_graph_count", nullable(stats.aux_graph_count, (v) => typeof v === 'number'), "number or null", stats.aux_graph_count],
+    ["result_count", nullable(stats.result_count, (v) => typeof v === 'string'), "string or null", stats.result_count],
+    ["aux_graph_count", nullable(stats.aux_graph_count, (v) => typeof v === 'string'), "string or null", stats.aux_graph_count],
   ], warn)) return false;
 
   const query = data.query as Record<string, unknown>;

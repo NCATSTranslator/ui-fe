@@ -66,8 +66,8 @@ export interface UserQueryObject {
       type: QueryTypeString
     },
     statistics: {
-      result_count: number | null;
-      aux_graph_count: number | null;
+      result_count: string | null;
+      aux_graph_count: string | null;
     }
     time_created: Date,
     time_updated: Date,
