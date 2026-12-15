@@ -3,7 +3,7 @@ import { useParams } from "react-router-dom";
 import { useSelector } from "react-redux";
 import { getQueryStatusById } from "@/features/ResultList/slices/queryStatusSlice";
 import { capitalizeAllWords, getFormattedNodeDisplayName } from "@/features/Core/utils/stringFormatters";
-import { getAnnotationSectionCaption, getAnnotationSectionHeading, getNodeBiolinkLink, getNodeInformationLayout, isEmptyAnnotationValue, renderList, renderValue, showsAnnotationSources } from "@/features/NodeInformationView/utils/utilities";
+import { getAnnotationSectionCaption, getAnnotationSectionHeading, getGeneFullName, getNodeBiolinkLink, getNodeInformationLayout, isEmptyAnnotationValue, isNonEmptyString, renderList, renderValue, showsAnnotationSources } from "@/features/NodeInformationView/utils/utilities";
 import { getClinicalPhase } from "@/features/NodeInformationView/utils/clinicalPhases";
 import useNodeTypeDefinition from "@/features/NodeInformationView/hooks/useNodeTypeDefinition";
 import ClinicalTrialsAnnotation from "@/features/NodeInformationView/components/ClinicalTrialsAnnotation/ClinicalTrialsAnnotation";
@@ -24,11 +24,6 @@ interface AnnotationOverrideProps {
 const ClinicalTrials: FC<AnnotationOverrideProps> = ({ value, nodeName, nodeType }) => (
   <ClinicalTrialsAnnotation nctIds={value as string[]} nodeName={nodeName} nodeType={nodeType ?? ""} />
 );
-
-// Annotation payloads come from external sources that can omit fields the types
-// promise, so entries without a usable name are dropped rather than rendered.
-const isNonEmptyString = (value: unknown): value is string =>
-  typeof value === "string" && value.trim() !== "";
 
 const capitalizedList = (names: unknown[]): ReactNode =>
   renderList(names.filter(isNonEmptyString).map(name => capitalizeAllWords(name)));
@@ -72,15 +67,6 @@ const EXCLUDED_ANNOTATIONS = new Set(["descriptions", "gene.name"]);
 
 const isExcludedAnnotation = (categoryKey: string, key: string): boolean =>
   EXCLUDED_ANNOTATIONS.has(key) || EXCLUDED_ANNOTATIONS.has(`${categoryKey}.${key}`);
-
-/**
- * The gene's full name, which is displayed under the node title rather than as a section.
- */
-const getGeneFullName = (node: ResultNode | null): string | null => {
-  const fullName = node?.annotations?.gene?.name?.value;
-  if (!isNonEmptyString(fullName)) return null;
-  return capitalizeAllWords(fullName);
-};
 
 type NodeInformationViewState =
   | { kind: 'skeleton' }
