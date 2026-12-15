@@ -78,6 +78,7 @@ const ResultDetailTabs: FC<ResultDetailTabsProps> = ({
           resultId={result.id}
           setShowHiddenPaths={setShowHiddenPaths}
           showHiddenPaths={showHiddenPaths}
+          showPerPageSelect
         />
       </Tab>
       <Tab heading="Graph" className={styles.graphTab}>
