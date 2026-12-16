@@ -4,6 +4,7 @@ import { Link } from "react-router-dom";
 import TextInput from "@/features/Core/components/TextInput/TextInput";
 import CardTitleText from "@/features/Projects/components/CardTitleText/CardTitleText";
 import { QueryTitleSegment } from "@/features/Projects/utils/queryTitleUtils";
+import { joinClasses } from "@/features/Core/utils/classHelpers";
 
 interface CardNameProps {
   icon?: ReactNode;
@@ -45,7 +46,10 @@ const CardName: FC<CardNameProps> = ({
       <CardTitleText ignoreTitleMatch={ignoreTitleMatch} searchTerm={searchTerm} title={title} titleSegments={titleSegments} />
     )
   );
-  const titleContent = subtitle && !isRenaming ? (
+  const hasSubtitle = !!subtitle && !isRenaming;
+  // With a subtitle the icon lines up with the title line instead of centering against the whole stack
+  const titleClassName = joinClasses(styles.title, hasSubtitle && styles.hasSubtitle);
+  const titleContent = hasSubtitle ? (
     <div className={styles.titleStack}>
       <div className={styles.titleLine}>{titleLine}</div>
       <div className={styles.subtitle}>{subtitle}</div>
@@ -55,7 +59,7 @@ const CardName: FC<CardNameProps> = ({
   if (linkTo && !isRenaming) {
     return (
       <Link 
-        className={styles.title} 
+        className={titleClassName}
         to={linkTo}
         target={linkTarget}
       >
@@ -66,7 +70,7 @@ const CardName: FC<CardNameProps> = ({
   }
 
   return (
-    <div className={styles.title}>
+    <div className={titleClassName}>
       {icon && <div className={styles.icon}>{icon}</div>}
       {titleContent}
     </div>

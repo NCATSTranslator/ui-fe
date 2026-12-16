@@ -100,11 +100,18 @@
   .titleLine {
     display: flex;
     align-items: center;
+    // matches the icon's height so the two share a center line
+    min-height: $m;
+  }
+  .title.hasSubtitle {
+    align-items: flex-start;
+    .icon {
+      margin-right: $xs;
+    }
   }
   // inline-block keeps the title's hover underline from carrying over to the subtitle
   .subtitle {
     display: inline-block;
-    margin-top: 2px;
     font-size: $captionSize;
     font-weight: 400;
     line-height: 1.25;
