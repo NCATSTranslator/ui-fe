@@ -14,6 +14,7 @@ interface QueryInputViewProps {
   inputText: string;
   autocompleteItems: AutocompleteItem[] | null;
   loadingAutocomplete: boolean;
+  isQueryPending: boolean;
   isLoading: boolean;
   isError: boolean;
   errorText: string;
@@ -33,6 +34,7 @@ const QueryInputView: FC<QueryInputViewProps> = ({
   inputText,
   autocompleteItems,
   loadingAutocomplete,
+  isQueryPending,
   isLoading,
   isError,
   errorText,
@@ -97,6 +99,7 @@ const QueryInputView: FC<QueryInputViewProps> = ({
           queryItem={queryItem}
           autocompleteItems={autocompleteItems}
           autocompleteLoading={loadingAutocomplete}
+          autocompleteQueryPending={isQueryPending}
           handleItemClick={onItemSelection}
           isLoading={isLoading}
           autocompleteVisibility={autocompleteVisibility}

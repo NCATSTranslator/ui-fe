@@ -30,10 +30,9 @@ describe('usePredicateEdgeMeta', () => {
 
   it('flags drug labels and counts them per tooltip entry, apart from publications', () => {
     const labelId = 'dailymed:0a1b2c3d-0000-4000-8000-000000000001';
-    const withLabel = makeTestEdge('e-label', { publications: { 'infores:test': [pubRef(labelId), pubRef('PMID:1')] } });
+    const withLabel = makeTestEdge('e-label', { publications: { 'infores:test': [pubRef('PMID:1')] }, drug_labels: [{ id: labelId, infores: 'infores:test' }] });
     const rs = makeTestResultSet({ [withLabel.id]: withLabel, [plain.id]: plain }, { n1: makeTestNode('n1'), n2: makeTestNode('n2') });
     rs.data.publications = {
-      [labelId]: { infores: ['infores:test'], type: 'other', url: 'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=0a1b2c3d-0000-4000-8000-000000000001' },
       'PMID:1': { infores: ['infores:test'], type: 'PMID', url: 'https://pubmed.ncbi.nlm.nih.gov/1' },
     } as unknown as typeof rs.data.publications;
 

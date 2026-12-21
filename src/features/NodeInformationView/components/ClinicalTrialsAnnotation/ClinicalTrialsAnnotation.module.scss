@@ -6,22 +6,19 @@
   gap: $xs;
 }
 
+// Title on the left, start year on the right
 .trialItem {
   display: flex;
-  flex-direction: column;
-  gap: $xxs;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: $s;
 }
 
 .trialYear {
-  font-size: $captionSize;
-  color: $darkGray;
+  flex-shrink: 0;
+  color: $black;
 }
 
 .viewAllLink {
   font-size: $subTwoSize;
-}
-
-.description {
-  font-size: $captionSize;
-  color: $darkGray;
 }

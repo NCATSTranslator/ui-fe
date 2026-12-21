@@ -39,7 +39,7 @@
     background-color: $whiteHover;
     cursor: pointer;
     text-decoration: none;
-    .title, .title span, .title mark, .count,.bookmarksColumn, .notesColumn, .queriesColumn, .date, .icon  {
+    .title, .title span, .title mark, .count,.bookmarksColumn, .notesColumn, .textColumn, .date, .icon, .subtitle  {
       color: $purpleOne;
       svg path {
         fill: $purpleOne;
@@ -84,9 +84,6 @@
   .titleForm {
     width: 100%;
   }
-  .titleMatch {
-    margin-left: $xxxs;
-  }
   .title, .title span, .title mark {
     margin-bottom: 0;
     font-size: $bodyTwoSize;
@@ -96,6 +93,31 @@
     &:hover {
       text-decoration: underline;
     }
+  }
+  .titleStack {
+    min-width: 0;
+  }
+  .titleLine {
+    display: flex;
+    align-items: center;
+    // matches the icon's height so the two share a center line
+    min-height: $m;
+  }
+  .title.hasSubtitle {
+    align-items: flex-start;
+    .icon {
+      margin-right: $xs;
+    }
+  }
+  // inline-block keeps the title's hover underline from carrying over to the subtitle
+  .subtitle {
+    display: inline-block;
+    font-size: $captionSize;
+    font-weight: 400;
+    line-height: 1.25;
+    color: $darkGray;
+    text-decoration: none;
+    transition: $defaultAnim;
   }
   .titleInput {
     margin-bottom: 0;
@@ -135,7 +157,7 @@
     }
   }
 
-  .bookmarksColumn, .notesColumn, .queriesColumn, .date {
+  .bookmarksColumn, .notesColumn, .textColumn, .date {
     font-size: $bodyTwoSize;
     color: $darkGray;
     transition: $defaultAnim;

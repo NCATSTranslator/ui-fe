@@ -299,7 +299,7 @@ const CanvasPane: FC = () => {
           indicatorClass={styles.indicatorClass}
         >
           <div className={styles.collapsedTitle}>
-            <CreateCanvasButton className={styles.collapsedButton} ariaLabel="Create new canvas" />
+            <CreateCanvasButton className={styles.collapsedButton} ariaLabel="New canvas" />
           </div>
         </CreateCanvasDropZone>
       ) : null

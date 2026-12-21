@@ -10,8 +10,8 @@ import { useSelector } from "react-redux";
 import { currentConfig } from "@/features/UserAuth/slices/userSlice";
 import { fetchPublicationMetadata, PUBLICATION_METADATA_FALLBACK_ENDPOINT } from "@/features/Evidence/utils/publicationMetadataApi";
 import { generatePubmedURL, updatePubdate, updateSnippet, updateJournal, updateTitle,
-  flattenPublicationObject, flattenTrialObject, formatEvidenceEdgeLabel, getTrialSources } from "@/features/Evidence/utils/utilities";
-import { classifyEvidenceLink } from "@/features/Evidence/types/checkers";
+  flattenPublicationObject, flattenTrialObject, flattenDrugLabels, formatEvidenceEdgeLabel, getTrialSources } from "@/features/Evidence/utils/utilities";
+import { isPublication } from "@/features/Evidence/types/checkers";
 import { getEdgeProvenance } from "@/features/ResultList/slices/resultsSlice";
 import { compareByKeyLexographic } from "@/features/Core/utils/sortingFunctions";
 
@@ -255,28 +255,35 @@ export const useEvidenceData = () => {
    * @param {Set<PublicationObject>} evidence.publications - Set of publication objects.
    * @param {Set<Provenance>} evidence.sources - Set of provenance objects.
    * @param {Set<TrialObject>} evidence.trials - Set of trial objects.
+   * @param {PublicationObject[]} evidence.drugLabels - Drug label link objects, one per distinct link.
    * @returns {void} - This function does not return a value but updates the state directly.
    */
   const processEvidence = useCallback((evidence: {
     publications: Set<PublicationObject>;
     sources: Set<Provenance>;
     trials: Set<TrialObject>;
+    drugLabels: PublicationObject[];
   }) => {
-    const items = [...evidence.publications];
-    const pubmedItems = items.filter(item => classifyEvidenceLink(item) === 'publication');
+    // PubMed and PMC articles are publications; every other link is miscellaneous, once per ID
+    const pubmedItems: PublicationObject[] = [];
+    const linkItems: PublicationObject[] = [];
+    const seenLinkIds = new Set<PublicationObject['id']>();
+    for (const item of evidence.publications) {
+      if (isPublication(item)) {
+        pubmedItems.push(item);
+      } else if (!seenLinkIds.has(item.id)) {
+        seenLinkIds.add(item.id);
+        linkItems.push(item);
+      }
+    }
     const trialItems = [...evidence.trials];
-    const linkItems = items
-      .filter(item => classifyEvidenceLink(item) !== 'publication')
-      .filter((v, i, a) => a.findIndex(v2 => v2.id === v.id) === i);
-    const labelItems = linkItems.filter(item => classifyEvidenceLink(item) === 'drugLabel');
-    const miscItems = linkItems.filter(item => classifyEvidenceLink(item) === 'misc');
-    
+
     const sortedSources = [...evidence.sources].sort(compareByKeyLexographic('name'));
 
     setPublications(pubmedItems);
     setClinicalTrials(trialItems);
-    setDrugLabels(labelItems);
-    setMiscEvidence(miscItems);
+    setDrugLabels(evidence.drugLabels);
+    setMiscEvidence(linkItems);
     setSources(sortedSources);
   }, []);
 
@@ -300,6 +307,7 @@ export const useEvidenceData = () => {
       publications: new Set<PublicationObject>(),
       sources: new Set<Provenance>(),
       trials: new Set<TrialObject>(),
+      drugLabels: [] as PublicationObject[],
     };
 
     filteredEvidence.publications = new Set(flattenPublicationObject(resultSet, selEdge.publications, selEdge, provenanceCatalog));
@@ -307,6 +315,7 @@ export const useEvidenceData = () => {
     filteredEvidence.trials = new Set(
       flattenTrialObject(resultSet, selEdge.trials).map(trial => ({ ...trial, sources: trialSources })),
     );
+    filteredEvidence.drugLabels = flattenDrugLabels(resultSet, selEdge.drug_labels);
     filteredEvidence.sources = new Set(getEdgeProvenance(resultSet, selEdge, provenanceCatalog));
 
     processEvidence(filteredEvidence);

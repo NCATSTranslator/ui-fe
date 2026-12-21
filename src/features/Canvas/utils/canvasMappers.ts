@@ -216,6 +216,7 @@ const resultEdgeToSubmissionEdge = (edge: ResultEdge): GraphSubmissionEdge => ({
     publications: { ...edge.publications },
     metadata: edge.metadata,
     trials: [...edge.trials],
+    drug_labels: [...edge.drug_labels],
     tags: edge.tags,
     source_time: edge.source_time,
     signature: edge.signature,

@@ -1,3 +1,5 @@
+import { EMPTY_VALUE_PLACEHOLDER } from "@/features/Core/utils/constants";
+
 const isRomanNumeral = (word: string): boolean => {
   const upper = word.toUpperCase();
   if (!/^[MDCLXVI]+$/.test(upper)) return false;
@@ -87,7 +89,7 @@ export const numberToWords = (num: number): string => {
 export const intToChar = (num: number): string => {
   if (num < 1 || num > 1000) {
     console.warn("Number supplied to intToChar function out of range, must be between 1 & 1000. Number provided:", num);
-    return "--";
+    return EMPTY_VALUE_PLACEHOLDER;
   }
 
   let result = '';
@@ -103,7 +105,7 @@ export const intToChar = (num: number): string => {
 export const intToNumeral = (num: number): string => {
   if (num < 1 || num > 1000) {
     console.warn("Number supplied to intToNumeral function out of range, must be between 1 & 1000. Number provided:", num);
-    return "--";
+    return EMPTY_VALUE_PLACEHOLDER;
   }
 
   const romanMap: [number, string][] = [

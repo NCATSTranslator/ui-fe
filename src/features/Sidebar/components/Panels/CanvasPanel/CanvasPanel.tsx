@@ -70,7 +70,7 @@ const CanvasPanel: FC = () => {
           </button>
         </div>
         <CreateCanvasDropZone id="canvas-create-zone" indicatorClass={styles.createDropIndicator}>
-          <CreateCanvasButton className={styles.createButton} title="Create New Canvas" />
+          <CreateCanvasButton className={styles.createButton} title="New Canvas" />
         </CreateCanvasDropZone>
       </div>
       <div className={styles.list}>

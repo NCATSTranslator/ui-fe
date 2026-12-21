@@ -9,7 +9,7 @@ import type { DraggableData } from '@/features/DragAndDrop/types/types';
 import type { AppDispatch, RootState } from '@/redux/store';
 
 /**
- * Drop handler for the "Create New Canvas" button: creates a canvas, then merges the
+ * Drop handler for the "New Canvas" button: creates a canvas, then merges the
  * dropped result / node / edge / path into it. The new canvas becomes active and the
  * pane opens via `addCanvas`, so the user lands on the canvas holding the dropped entity.
  */

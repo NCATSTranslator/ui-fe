@@ -1,0 +1,21 @@
+@use "@/assets/styles/variables" as *;
+
+$textLineHeight: 1.5;
+$textPadding: $xs;
+$textVisibleLines: 6.5;
+
+.annotationText {
+  box-sizing: border-box;
+  margin: 0;
+  padding: $textPadding;
+  line-height: $textLineHeight;
+  background-color: $lightGray;
+  max-height: calc(#{$textVisibleLines} * #{$textLineHeight}em + #{$textPadding} * 2);
+  overflow-y: auto;
+  overflow-x: hidden;
+  overflow-wrap: anywhere;
+}
+
+.muted {
+  color: $darkGray;
+}

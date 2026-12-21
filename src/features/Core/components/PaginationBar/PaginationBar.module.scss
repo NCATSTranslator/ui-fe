@@ -1,0 +1,26 @@
+@use "@/assets/styles/variables" as *;
+
+.pagination {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  .perPage > div > div {
+    z-index: 1000 !important;
+  }
+  .perPageContainer {
+    display: flex;
+    align-items: center;
+    .perPageLabel {
+      font-weight: 800;
+      
+    }
+    .perPage {
+      margin-left: $xs;
+      select {
+        width: 116px;
+      }
+    }
+  }
+}
+.pageNums {
+  margin: 0 0 0 auto;
+}

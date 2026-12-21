@@ -282,3 +282,15 @@ export const getQueryStatusIndicatorStatus = (
 
   return { label: 'Unknown', status: 'unknown' };
 };
+
+/**
+ * Gets the count label shown on a query card, exactly as the server sent it (e.g. "100+")
+ * @param {UserQueryObject} query - The query to get the label for
+ * @returns {string | undefined} The label, or undefined when the count is not available yet
+ */
+export const getQueryResultCountLabel = (query: UserQueryObject): string | undefined => {
+  const { result_count, aux_graph_count } = query.data.statistics;
+  // A pathfinder query's paths are counted by its aux graphs; its result count doesn't reflect them
+  const count = query.data.query.type === 'pathfinder' ? aux_graph_count : result_count;
+  return count ?? undefined;
+};

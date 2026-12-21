@@ -52,6 +52,7 @@ const Query: FC<QueryProps> = ({
   const {
     autocompleteItems,
     loadingAutocomplete,
+    isQueryPending,
     autocompleteVisibility,
     delayedQuery,
     setAutocompleteVisibility,
@@ -137,6 +138,7 @@ const Query: FC<QueryProps> = ({
               inputText={inputText}
               autocompleteItems={autocompleteItems}
               loadingAutocomplete={loadingAutocomplete}
+              isQueryPending={isQueryPending}
               isLoading={isLoading}
               isError={isError}
               errorText={errorText}

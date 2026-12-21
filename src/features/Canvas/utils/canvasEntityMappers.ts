@@ -57,6 +57,7 @@ export const canvasEdgeDetailToResultEdge = (detail: CanvasEdgeDetail): ResultEd
   publications: { ...detail.publications },
   metadata: detail.metadata ?? { edge_bindings: [], inverted_id: null, is_root: detail.is_root },
   trials: [...detail.trials],
+  drug_labels: [...(detail.drug_labels ?? [])],
   source_time: detail.source_time ?? '',
   tags: detail.tags,
   signature: detail.signature ?? detail.id,

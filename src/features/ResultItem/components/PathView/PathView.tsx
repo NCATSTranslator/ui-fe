@@ -14,9 +14,11 @@ import { getResultSetById, getPathsByIds } from '@/features/ResultList/slices/re
 import { selectActiveCanvas } from '@/features/Canvas/slices/canvasSlice';
 import { useSelector } from 'react-redux';
 import Button from '@/features/Core/components/Button/Button';
+import PaginationBar from '@/features/Core/components/PaginationBar/PaginationBar';
 import PathContainer from '@/features/ResultItem/components/PathContainer/PathContainer';
 import { useResultListContext } from '@/features/ResultList/context/ResultListContext';
 import { currentPrefs } from '@/features/UserAuth/slices/userSlice';
+import { defaultPrefs } from '@/features/UserAuth/utils/userDefaults';
 import { joinClasses } from '@/features/Core/utils/classHelpers';
 import { EMPTY_STRING_ARRAY, noop } from '@/features/Core/utils/constants';
 import { useDragActiveRef } from '@/features/DragAndDrop/hooks/useDragActiveRef';
@@ -29,6 +31,7 @@ export const ResultItemIdContext = createContext<string | undefined>(undefined);
 // descendants aren't invalidated by a fresh literal on every render.
 const NO_FILTERS: Filter[] = [];
 const NO_PATH_RANK_STATE: PathRankState = {};
+const PATHS_PER_PAGE_OPTIONS = defaultPrefs.path_show_count.possible_values.map(Number);
 
 interface PathViewProps {
   active: boolean;
@@ -51,6 +54,8 @@ interface PathViewProps {
   selectedEdgeRef?: RefObject<HTMLElement | null>;
   setShowHiddenPaths?: Dispatch<SetStateAction<boolean>>;
   showHiddenPaths: boolean;
+  /** Always shows the pagination, with a paths-per-page dropdown beside it. The choice starts at the user's preference and isn't saved. */
+  showPerPageSelect?: boolean;
 }
 
 const PathView: FC<PathViewProps> = ({ 
@@ -71,7 +76,8 @@ const PathView: FC<PathViewProps> = ({
   selectedEdge,
   selectedEdgeRef,
   setShowHiddenPaths = noop,
-  showHiddenPaths }) => {
+  showHiddenPaths,
+  showPerPageSelect = false }) => {
   
   const prefs = useSelector(currentPrefs);
   const hasActiveCanvas = !!useSelector(selectActiveCanvas);
@@ -79,7 +85,8 @@ const PathView: FC<PathViewProps> = ({
   const effectiveResultId = resultItemId ?? resultId;
   const resultSet = useSelector(getResultSetById(pk));
   const paths = useMemo(() => isStringArray(pathArray) ?  getPathsByIds(resultSet, pathArray) : pathArray, [pathArray, resultSet]);
-  const pathsPerPage: number = getPathsPerPage(prefs);
+  const prefPathsPerPage: number = getPathsPerPage(prefs);
+  const [pathsPerPage, setPathsPerPage] = useState<number>(prefPathsPerPage);
   const formattedPaths = useMemo(() => getFormattedPaths(resultSet, paths, pathFilterState, pathRankState), [paths, pathFilterState, pathRankState, resultSet]);
   const [itemOffset, setItemOffset] = useState<number>(0);
   const [currentPage, setCurrentPage] = useState(0);
@@ -111,6 +118,10 @@ const PathView: FC<PathViewProps> = ({
   const hasFilteredPaths = filteredPathCount > 0;
   const pageCount = Math.ceil(formattedPathsToDisplay.length / pathsPerPage);
   const displayedPaths = formattedPathsToDisplay.slice(itemOffset, itemOffset + pathsPerPage);
+
+  useEffect(() => {
+    setPathsPerPage(prefPathsPerPage);
+  }, [prefPathsPerPage]);
 
   useEffect(() => {
     setCurrentPage(0);
@@ -205,7 +216,18 @@ const PathView: FC<PathViewProps> = ({
         </ResultItemIdContext.Provider>
       }
       {
-        pageCount > 1 &&
+        showPerPageSelect
+        ? <PaginationBar
+            className={styles.paginationContainer}
+            label="Paths per Page"
+            perPage={pathsPerPage}
+            perPageOptions={PATHS_PER_PAGE_OPTIONS}
+            onPerPageChange={setPathsPerPage}
+            onPageChange={handlePageClick}
+            pageCount={pageCount}
+            currentPage={currentPage}
+          />
+        : pageCount > 1 &&
         <div className={styles.paginationContainer}>
           <ReactPaginate
             breakLabel="..."

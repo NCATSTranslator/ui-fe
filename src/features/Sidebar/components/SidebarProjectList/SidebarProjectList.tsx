@@ -89,10 +89,10 @@ const SidebarProjectList: FC<SidebarProjectListProps> = ({
               <Button 
                 iconLeft={<PlusIcon />}
                 handleClick={handleCreateNewProjectClick}
-                title="Create New Project"
+                title="New Project"
                 className={styles.createNewProjectButton}
               >
-                Create New Project
+                New Project
               </Button>
               {projects.map((project) => (
                 <SidebarProjectCard

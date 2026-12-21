@@ -9,6 +9,7 @@ export interface PathfinderTerm {
   inputText: string;
   autocompleteItems: AutocompleteItem[] | null;
   loadingAutocomplete: boolean;
+  isQueryPending: boolean;
   autocompleteVisibility: boolean;
   setAutocompleteVisibility: Dispatch<SetStateAction<boolean>>;
   inputRef: RefObject<HTMLInputElement | null>;
@@ -54,6 +55,7 @@ export const usePathfinderTerms = (initial: InitialNodeParams, autocompleteConfi
     inputText,
     autocompleteItems: autocomplete.autocompleteItems,
     loadingAutocomplete: autocomplete.loadingAutocomplete,
+    isQueryPending: autocomplete.isQueryPending,
     autocompleteVisibility: autocomplete.autocompleteVisibility,
     setAutocompleteVisibility: autocomplete.setAutocompleteVisibility,
     inputRef,

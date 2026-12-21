@@ -52,7 +52,7 @@ const renderProjectCards = ({
     return (
       <EmptyArea heading="No Projects">
         <p>
-          <Button handleClick={onCreateNew} title="Create New Project" variant="textOnly" inline>Create New Project</Button>
+          <Button handleClick={onCreateNew} title="New Project" variant="textOnly" inline>New Project</Button>
           {' '}to start organizing your queries.<br/>
           You can also add queries to a new project from the{' '}
           <Button handleClick={onToggleQueries} title="Queries" variant="textOnly" inline>Queries</Button> tab.
@@ -126,11 +126,11 @@ const ProjectList = () => {
             <Button
               iconLeft={<Plus />}
               handleClick={handleCreateNewProjectClick}
-              title="Create New Project"
+              title="New Project"
               className={styles.createNewProjectButton}
               variant="textOnly"
             >
-              Create New Project
+              New Project
             </Button>
             <Tabs
               handleTabSelection={() => {}}

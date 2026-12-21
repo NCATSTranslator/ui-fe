@@ -29,7 +29,7 @@ const EmptyCanvasList = ({ searchTerm, createCanvas }: { searchTerm: string; cre
   return (
     <EmptyArea heading="No Canvases">
       <p>
-        <Button handleClick={createCanvas} title="Create New Canvas" variant="textOnly" inline>Create a canvas</Button> to start building knowledge graphs from your query results.
+        <Button handleClick={createCanvas} title="New Canvas" variant="textOnly" inline>Create a canvas</Button> to start building knowledge graphs from your query results.
       </p>
     </EmptyArea>
   );
@@ -91,7 +91,7 @@ const CanvasList = () => {
           <Button
             iconLeft={<Plus />}
             handleClick={createCanvas}
-            title="Create New Canvas"
+            title="New Canvas"
             className={styles.createButton}
             variant="textOnly"
           >

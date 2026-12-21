@@ -5,7 +5,7 @@ import {
   Annotation,
   EdgeMetadata,
 } from '@/features/ResultList/types/results';
-import { EdgeProvenance, PublicationSupport } from '@/features/Evidence/types/evidence';
+import { DrugLabelRef, EdgeProvenance, PublicationSupport } from '@/features/Evidence/types/evidence';
 
 // ---------------------------------------------------------------------------
 // Backend response types (match API contract exactly)
@@ -123,6 +123,7 @@ export type GraphSubmissionEdgeData = {
   publications: Record<string, unknown>;
   metadata: unknown;
   trials: unknown[];
+  drug_labels: unknown[];
   tags: EntityTags;
   source_time: string;
   signature: string;
@@ -297,6 +298,7 @@ export type CanvasEdgeDetail = {
   publications: Record<string, { id: string; support: PublicationSupport; infores: string }[]>;
   metadata: EdgeMetadata | null;
   trials: string[];
+  drug_labels?: DrugLabelRef[];
   source_time: string | null;
   tags: EntityTags;
 };

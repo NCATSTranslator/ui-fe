@@ -1,8 +1,8 @@
-import { resolveEvidenceUrl } from '@/features/Evidence/types/checkers';
 import { ResultSet, Result, ResultNode, ResultEdge, Path } from "@/features/ResultList/types/results.d";
 import { getNodeSpecies, getEdgeProvenance, getPublicationSource } from "@/features/ResultList/slices/resultsSlice";
-import { PublicationObject, TrialObject } from "@/features/Evidence/types/evidence";
+import { DrugLabelObject, PublicationObject, TrialObject } from "@/features/Evidence/types/evidence";
 import { SaveGroup } from "@/features/UserAuth/utils/userApi";
+import { getDistinctDrugLabelIds } from "@/features/Evidence/utils/drugLabels";
 import {
   DownloadScope,
   DownloadOptions,
@@ -80,13 +80,14 @@ export const getScopeCounts = (
 };
 
 /**
- * Adds the publications and trials an edge references to the given collections.
+ * Adds the publications, trials, and drug labels an edge references to the given collections.
  */
 const collectEdgeEvidence = (
   edge: ResultEdge,
   resultSet: ResultSet,
   publications: { [key: string]: PublicationObject },
-  trials: { [key: string]: TrialObject }
+  trials: { [key: string]: TrialObject },
+  drugLabels: { [key: string]: DrugLabelObject }
 ): void => {
   // edge.publications structure: { [groupingKey]: Array<{id: string, support: ...}> }
   // The actual publication IDs are in the nested array elements
@@ -101,10 +102,16 @@ const collectEdgeEvidence = (
       trials[trialId] = resultSet.data.trials[trialId];
     }
   }
+
+  for (const label of edge.drug_labels ?? []) {
+    if (resultSet.data.drug_labels[label.id]) {
+      drugLabels[label.id] = resultSet.data.drug_labels[label.id];
+    }
+  }
 };
 
 /**
- * Collects all related entities (nodes, edges, paths, publications, trials)
+ * Collects all related entities (nodes, edges, paths, publications, trials, drug labels)
  * referenced by the selected results
  */
 export const collectRelatedEntities = (
@@ -116,12 +123,14 @@ export const collectRelatedEntities = (
   paths: { [key: string]: Path };
   publications: { [key: string]: PublicationObject };
   trials: { [key: string]: TrialObject };
+  drugLabels: { [key: string]: DrugLabelObject };
 } => {
   const nodes: { [key: string]: ResultNode } = {};
   const edges: { [key: string]: ResultEdge } = {};
   const paths: { [key: string]: Path } = {};
   const publications: { [key: string]: PublicationObject } = {};
   const trials: { [key: string]: TrialObject } = {};
+  const drugLabels: { [key: string]: DrugLabelObject } = {};
 
   const processedPathIds = new Set<string>();
   const processedEdgeIds = new Set<string>();
@@ -148,7 +157,7 @@ export const collectRelatedEntities = (
           processedEdgeIds.add(elementId);
           const edge = resultSet.data.edges[elementId];
           edges[elementId] = edge;
-          collectEdgeEvidence(edge, resultSet, publications, trials);
+          collectEdgeEvidence(edge, resultSet, publications, trials, drugLabels);
         }
       }
     });
@@ -173,7 +182,7 @@ export const collectRelatedEntities = (
     });
   });
 
-  return { nodes, edges, paths, publications, trials };
+  return { nodes, edges, paths, publications, trials, drugLabels };
 };
 
 /**
@@ -208,6 +217,7 @@ const cleanEdge = (edge: ResultEdge, edgeId: string, resultSet: ResultSet): Expo
   provenance: getEdgeProvenance(resultSet, edge),
   publications: edge.publications,
   trials: edge.trials,
+  drug_labels: getDistinctDrugLabelIds(edge.drug_labels),
   aras: edge.aras,
   description: edge.description,
 });
@@ -241,7 +251,7 @@ const cleanPath = (path: Path, pathId: string): ExportedPath => ({
  */
 const cleanPublication = (pub: PublicationObject, pubId: string, resultSet: ResultSet): ExportedPublication => ({
   id: pub.id || pubId,
-  url: resolveEvidenceUrl(pub.id || pubId, pub.url),
+  url: pub.url,
   source: pub.source ?? getPublicationSource(resultSet, pub.infores?.[0]),
   support: pub.support,
   knowledgeLevel: pub.knowledgeLevel,
@@ -323,6 +333,7 @@ export const cleanResultSet = (
     paths: cleanedPaths,
     publications: cleanedPublications,
     trials: cleanedTrials,
+    drug_labels: entities.drugLabels,
   };
 };
 

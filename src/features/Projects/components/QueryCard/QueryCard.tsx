@@ -13,7 +13,10 @@ import FolderEmptyIcon from '@/assets/icons/projects/folderempty.svg?react';
 import ShareIcon from '@/assets/icons/buttons/Share.svg?react';
 import TrashIcon from '@/assets/icons/buttons/Trash.svg?react';
 import { getTimeRelativeDate } from '@/features/Core/utils/dateHelpers';
+import { EMPTY_VALUE_PLACEHOLDER } from "@/features/Core/utils/constants";
 import { useLocation } from "react-router-dom";
+import { getQueryTitleSegments } from "@/features/Projects/utils/queryTitleUtils";
+import { getQueryResultCountLabel } from "@/features/Projects/utils/utilities";
 import { useSidebar } from "@/features/Sidebar/hooks/sidebarHooks";
 import useAddToProject from "@/features/Projects/hooks/useAddToProject";
 import { useEditProjectHandlers } from "@/features/Projects/hooks/useEditProjectHandlers";
@@ -44,7 +47,9 @@ const QueryCard: FC<QueryCardProps> = ({
 
   const queryURL = useQueryLink(query);
   const queryCreatedTime = getTimeRelativeDate(new Date(query.data.time_created));
-  const queryLastSeenTime = query.data.time_viewed ? getTimeRelativeDate(new Date(query.data.time_viewed)) : "--";
+  const titleSegments = useMemo(() => getQueryTitleSegments(title, query.data.query), [title, query.data.query]);
+  const resultCountLabel = getQueryResultCountLabel(query);
+  const queryLastSeenTime = query.data.time_viewed ? getTimeRelativeDate(new Date(query.data.time_viewed)) : EMPTY_VALUE_PLACEHOLDER;
   
   const icon = <StatusIndicator status={query.status} />;
 
@@ -88,6 +93,8 @@ const QueryCard: FC<QueryCardProps> = ({
       <DataCard
         icon={icon}
         title={title}
+        titleSegments={titleSegments}
+        subtitle={resultCountLabel}
         searchTerm={searchTerm}
         linkTo={queryURL}
         options={options}

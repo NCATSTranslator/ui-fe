@@ -10,7 +10,7 @@ export type { ResultEntityDraggableData };
 /**
  * Makes a result, node, edge, or path draggable onto a canvas drop target.
  * Enabled whenever a logged-in user has the canvas feature: the canvas pane then always
- * offers a drop target (the active canvas's zone, or the "Create New Canvas" pill when no
+ * offers a drop target (the active canvas's zone, or the "New Canvas" pill when no
  * canvas is active), and the canvas sidebar panel adds per-canvas cards and its own create
  * button. Otherwise listeners/attributes are omitted so the element behaves as plain markup.
  * The element stays draggable at all times, but `showDragCursor` is only true while a canvas is

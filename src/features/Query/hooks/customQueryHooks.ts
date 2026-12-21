@@ -1,7 +1,6 @@
 import { useMemo, useState, useCallback, useRef, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { useNavigate } from 'react-router-dom';
-import debounce from 'lodash/debounce';
 import { Example, QueryItem, AutocompleteItem, AutocompleteConfig, ExampleQueries, QueryType } from '@/features/Query/types/querySubmission';
 import { filterAndSortExamples, getAutocompleteTerms } from '@/features/Query/utils/autocompleteFunctions';
 import { defaultQueryFilterFactory } from '@/features/Query/utils/queryTypeFilters';
@@ -12,6 +11,7 @@ import { API_PATH_PREFIX, fetchSessionStatus, isSessionStatusValid } from '@/fea
 import { buildInitialQueryItemState } from '@/features/Query/utils/queryInitState';
 import { autocompleteItemFromNodeParams } from '@/features/Query/hooks/queryInitHelpers';
 import { useStateSyncedTo } from '@/features/Query/hooks/useStateSyncedTo';
+import { useDebouncedCallback } from '@/features/Query/hooks/useDebouncedCallback';
 import { useClearHomeQueryNodeParams } from '@/features/Query/hooks/useClearHomeQueryNodeParams';
 import { currentConfig, currentUser, setCurrentUser } from '@/features/UserAuth/slices/userSlice';
 import { errorToast, unauthorizedErrorToast, unsupportedSmartQueryCategoryToast } from '@/features/Core/utils/toastMessages';
@@ -355,14 +355,18 @@ export const useQuerySubmission = (queryType: 'single' | 'pathfinder' | 'lookup'
 /**
  * Custom hook that manages autocomplete functionality including debounced API calls,
  * loading states, and autocomplete item management. Provides a 750ms debounced
- * query function to reduce API calls during user typing. Autocomplete fetch only
- * runs when the input is at least 2 characters; shorter input clears suggestions.
+ * query function to reduce API calls during user typing. Input is trimmed before
+ * use, so the length gate, the request, and the formatters all see the same string.
+ * Autocomplete fetch only runs when the trimmed input is at least 2 characters;
+ * shorter input clears suggestions. A fetch is skipped when the trimmed input and
+ * config match the last one queried (e.g. only surrounding whitespace changed).
  *
  * @param {AutocompleteConfig} config - Configuration object containing functions, types, and prefixes
  * @param {string} nameResolverEndpoint - API endpoint URL for name resolution
  * @returns Object containing:
  *   - autocompleteItems: Array of autocomplete suggestions or null
  *   - loadingAutocomplete: Boolean indicating if autocomplete is loading
+ *   - isQueryPending: Boolean indicating typed text is still waiting out the debounce
  *   - delayedQuery: Debounced function to trigger autocomplete search
  *   - clearAutocompleteItems: Function to clear autocomplete suggestions
  *   - autocompleteVisibility: Boolean controlling visibility of autocomplete dropdown
@@ -376,64 +380,74 @@ export const useAutocomplete = (
   const [autocompleteVisibility, setAutocompleteVisibility] = useState<boolean>(true);
   const [loadingAutocomplete, setLoadingAutocomplete] = useState<boolean>(false);
 
-  // Internal ref to capture latest config for debounced callback
-  // This prevents stale closures while avoiding debounce recreation
-  const configRef = useRef(config);
-  configRef.current = config;
-
   // Monotonic id so only the latest in-flight request may update state
   const requestIdRef = useRef(0);
 
-  const delayedQuery = useMemo(
-    () => debounce(
-      (inputText: string) => {
-        if (inputText.length < 2) {
-          requestIdRef.current += 1;
-          setAutoCompleteItems(null);
-          setLoadingAutocomplete(false);
-          return;
-        }
-        const config = configRef.current;
-        if (config.functions) {
-          const requestId = ++requestIdRef.current;
-          setLoadingAutocomplete(true);
-          getAutocompleteTerms(inputText, config, nameResolverEndpoint)
-            .then((items) => {
-              if (requestId !== requestIdRef.current) return;
-              setAutoCompleteItems(items);
-            })
-            .catch((error) => {
-              if (requestId !== requestIdRef.current) return;
-              console.log(error);
-            })
-            .finally(() => {
-              if (requestId !== requestIdRef.current) return;
-              setLoadingAutocomplete(false);
-            });
-        }
-      },
-      750
-    ),
-    [nameResolverEndpoint]
-  );
+  // Last trimmed text + config a fetch was started for, so an input that differs
+  // only by surrounding whitespace does not refetch the same suggestions
+  const lastQueryRef = useRef<{ text: string; config: AutocompleteConfig } | null>(null);
 
+  const runQuery = (rawInputText: string) => {
+    const inputText = rawInputText.trim();
+    if (inputText.length < 2) {
+      requestIdRef.current += 1;
+      lastQueryRef.current = null;
+      setAutoCompleteItems(null);
+      setLoadingAutocomplete(false);
+      return;
+    }
+    if (!config.functions) return;
+    const lastQuery = lastQueryRef.current;
+    if (lastQuery && lastQuery.text === inputText && lastQuery.config === config) {
+      // No fetch means no loading change to reveal the list, so reveal it here
+      // (e.g. it was hidden by selecting an item before the text was edited)
+      setAutocompleteVisibility(true);
+      return;
+    }
+    lastQueryRef.current = { text: inputText, config };
+    const requestId = ++requestIdRef.current;
+    setLoadingAutocomplete(true);
+    getAutocompleteTerms(inputText, config, nameResolverEndpoint)
+      .then((items) => {
+        if (requestId !== requestIdRef.current) return;
+        setAutoCompleteItems(items);
+      })
+      .catch((error) => {
+        if (requestId !== requestIdRef.current) return;
+        // Allow the same text to be retried after a failed fetch
+        lastQueryRef.current = null;
+        console.log(error);
+      })
+      .finally(() => {
+        if (requestId !== requestIdRef.current) return;
+        setLoadingAutocomplete(false);
+      });
+  };
+
+  // isQueryPending is true while typed text waits out the debounce, i.e. the items shown may not match the input yet
+  const { run: delayedQuery, cancel: cancelQuery, isPending: isQueryPending } = useDebouncedCallback(runQuery, 750);
+
+  // Drop any waiting or in-flight query on unmount and when the endpoint changes
   useEffect(() => {
     return () => {
-      delayedQuery.cancel();
+      cancelQuery();
       requestIdRef.current += 1;
+      lastQueryRef.current = null;
     };
-  }, [delayedQuery]);
+  }, [cancelQuery, nameResolverEndpoint]);
 
   const clearAutocompleteItems = useCallback(() => {
-    delayedQuery.cancel();
+    cancelQuery();
     requestIdRef.current += 1;
+    lastQueryRef.current = null;
     setAutoCompleteItems(null);
     setLoadingAutocomplete(false);
-  }, [delayedQuery]);
+  }, [cancelQuery]);
 
   return {
     autocompleteItems,
     loadingAutocomplete,
+    isQueryPending,
     autocompleteVisibility,
     delayedQuery,
     setAutocompleteVisibility,

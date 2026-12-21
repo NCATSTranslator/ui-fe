@@ -1,0 +1,6 @@
+// Connecting text of a query title ("and", the em dash and the suffix), so only the terms read as bold.
+// !important because each card's stylesheet bolds every span and mark inside its title with
+// deeply nested selectors that would otherwise out-rank this class.
+.connector {
+  font-weight: 400 !important;
+}

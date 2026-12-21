@@ -13,10 +13,11 @@ import Button from "@/features/Core/components/Button/Button";
 import FolderPlusIcon from '@/assets/icons/projects/folderplus.svg?react';
 import ShareIcon from '@/assets/icons/buttons/Share.svg?react';
 import TrashIcon from '@/assets/icons/buttons/Trash.svg?react';
-import { getTimeRelativeDate } from "@/features/Core/utils/dateHelpers";
 import { joinClasses } from "@/features/Core/utils/classHelpers";
 import { useLocation } from "react-router-dom";
 import { useSidebar } from "@/features/Sidebar/hooks/sidebarHooks";
+import { getQueryTitleSegments } from "@/features/Projects/utils/queryTitleUtils";
+import { getQueryResultCountLabel } from "@/features/Projects/utils/utilities";
 
 interface SidebarQueryCardProps {
   className?: string;
@@ -32,6 +33,8 @@ const SidebarQueryCard: FC<SidebarQueryCardProps> = ({
   searchTerm
 }) => {
   const { title } = useGetQueryCardTitle(query);
+  const titleSegments = useMemo(() => getQueryTitleSegments(title, query.data.query), [title, query.data.query]);
+  const resultCountLabel = getQueryResultCountLabel(query);
   const { openDeleteQueriesModal, openShareQueryModal } = useProjectModals();
   const { activePanelId, setAddToProjectMode, togglePanel } = useSidebar();
   const combinedClassName = joinClasses(className, isActiveQuery && styles.activeQuery);
@@ -42,7 +45,6 @@ const SidebarQueryCard: FC<SidebarQueryCardProps> = ({
   }, [query.data.deleted, currentPage]);
 
   const queryURL = useQueryLink(query);
-  const queryCreatedTime = getTimeRelativeDate(new Date(query.data.time_created));
   
   const leftIcon = <StatusIndicator status={query.status} />;
   
@@ -56,15 +58,10 @@ const SidebarQueryCard: FC<SidebarQueryCardProps> = ({
         <NoteIcon />
         {query.data.note_count}
       </span>
+      {resultCountLabel && <span className={styles.count}>{resultCountLabel}</span>}
     </>
   );
   
-  const bottomRight = (
-      <span className={`${styles.date} ${styles.count}`}>
-        {queryCreatedTime}
-      </span>
-  );
-
   const handleAddToProject = () => {
     setAddToProjectMode(query);
     if (activePanelId !== 'queries') {
@@ -96,10 +93,10 @@ const SidebarQueryCard: FC<SidebarQueryCardProps> = ({
         className={combinedClassName}
         leftIcon={leftIcon}
         title={title}
+        titleSegments={titleSegments}
         searchTerm={searchTerm}
         linkTo={queryURL}
         bottomLeft={bottomLeft}
-        bottomRight={bottomRight}
         data-testid="sidebar-query-card"
         options={options}
       />

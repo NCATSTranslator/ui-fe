@@ -2,11 +2,9 @@ import { useState, useRef, FC } from 'react';
 import styles from './QueryPathfinder.module.scss';
 import Button from '@/features/Core/components/Button/Button';
 import { AutocompleteItem, AutocompleteContext } from '@/features/Query/types/querySubmission';
-import ArrowRight from "@/assets/icons/directional/Arrows/Arrow Right.svg?react";
 import PathfinderDivider from "@/assets/icons/directional/Pathfinder/Pathfinder.svg?react";
 import AddIcon from '@/assets/icons/buttons/Add/Add.svg?react';
 import SubtractIcon from '@/assets/icons/buttons/Subtract/Subtract.svg?react';
-import loadingIcon from '@/assets/images/loading/loading-white.png';
 import Select from '@/features/Core/components/Select/Select';
 import Tooltip from '@/features/Core/components/Tooltip/Tooltip';
 import { useQuerySubmission, useNameResolverEndpoint, HOME_QUERY_AUTOCOMPLETE_CONFIG } from '@/features/Query/hooks/customQueryHooks';
@@ -14,6 +12,7 @@ import { usePathfinderTerms, PathfinderTerm } from '@/features/Query/hooks/usePa
 import { validatePathfinderTerms } from '@/features/Query/utils/pathfinderValidation';
 import { noop } from '@/features/Core/utils/constants';
 import AutocompleteInput from '@/features/Query/components/AutocompleteInput/AutocompleteInput';
+import QuerySubmitButton, { QuerySubmitButtonHandle } from '@/features/Query/components/QuerySubmitButton/QuerySubmitButton';
 import { ProjectRaw } from '@/features/Projects/types/projects';
 import { BIOLINK_CATEGORIES } from '@/features/Query/utils/biolinkCategories';
 
@@ -40,7 +39,7 @@ const QueryPathfinder: FC<QueryPathfinderProps> = ({
   const autocompleteOneId = 'ac1';
   const autocompleteTwoId = 'ac2';
   const nameResolverEndpoint = useNameResolverEndpoint();
-  const submitRef = useRef<HTMLButtonElement>(null);
+  const submitRef = useRef<QuerySubmitButtonHandle>(null);
   const [isError, setIsError] = useState(false);
   const [errorText, setErrorText] = useState("");
   const [hasMiddleType, setHasMiddleType] = useState<boolean>(false);
@@ -82,7 +81,9 @@ const QueryPathfinder: FC<QueryPathfinderProps> = ({
     if (cxt.id === autocompleteOneId) {
       two.inputRef.current?.focus();
     } else if (cxt.id === autocompleteTwoId) {
-      submitRef.current?.focus();
+      // Only hint at submitting when the first term is set too, otherwise submitting would fail validation
+      if (cxt.viaEnterKey && one.queryItem) submitRef.current?.focusWithHint();
+      else submitRef.current?.focus();
     } else {
       throw Error(`Developer Error in QueryPathfinder.tsx: In handleAutocompleteSelect\n  cxt.id: ${cxt.id}`);
     }
@@ -122,6 +123,7 @@ const QueryPathfinder: FC<QueryPathfinderProps> = ({
                 onItemSelect={(item) => selectTerm(one, item)}
                 autocompleteItems={one.autocompleteItems}
                 loadingAutocomplete={one.loadingAutocomplete}
+                isQueryPending={one.isQueryPending}
                 selectedItem={one.queryItem}
                 onClear={one.onClear}
                 className={styles.inputContainer}
@@ -167,6 +169,7 @@ const QueryPathfinder: FC<QueryPathfinderProps> = ({
                 onItemSelect={(item) => selectTerm(two, item)}
                 autocompleteItems={two.autocompleteItems}
                 loadingAutocomplete={two.loadingAutocomplete}
+                isQueryPending={two.isQueryPending}
                 selectedItem={two.queryItem}
                 onClear={two.onClear}
                 className={styles.inputContainer}
@@ -179,24 +182,11 @@ const QueryPathfinder: FC<QueryPathfinderProps> = ({
                 inputRef={two.inputRef}
                 showDisclaimer
               />
-              <Button
+              <QuerySubmitButton
                 ref={submitRef}
-                type='submit'
                 className={styles.submitButton}
-                iconOnly
-              >
-                {
-                  isLoading
-                  ?
-                    <img
-                      src={loadingIcon}
-                      className={`loadingIcon`}
-                      alt="loading icon"
-                    />
-                  :
-                    <ArrowRight/>
-                }
-              </Button>
+                isLoading={isLoading}
+              />
             </form>
             <Tooltip
               id='middle-type-tooltip'

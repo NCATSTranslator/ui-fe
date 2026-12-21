@@ -20,6 +20,8 @@ interface AutocompleteInputProps {
   onItemSelect: (item: AutocompleteItem) => void;
   autocompleteItems: AutocompleteItem[] | null;
   loadingAutocomplete: boolean;
+  /** True while typed text has not been queried yet, so the listed items may not match it */
+  isQueryPending: boolean;
   selectedItem?: AutocompleteItem | null;
   onClear: () => void;
   autocompleteVisibility: boolean;
@@ -61,6 +63,7 @@ const AutocompleteInput: FC<AutocompleteInputProps> = ({
   onItemSelect,
   autocompleteItems,
   loadingAutocomplete,
+  isQueryPending,
   autocompleteVisibility,
   selectedItem,
   onClear,
@@ -100,6 +103,15 @@ const AutocompleteInput: FC<AutocompleteInputProps> = ({
     }
   }, [autocompleteItems]);
 
+  // Select the listed item at the given index as a result of the enter key
+  const selectItemAt = useCallback((index: number) => {
+    if (!autocompleteItems) return;
+    setSelectedIndex(index);
+    setScrollingIndex(index);
+    onItemSelect(autocompleteItems[index]);
+    handleSelect({id: id, viaEnterKey: true});
+  }, [autocompleteItems, onItemSelect, handleSelect, id]);
+
   const handleAutocompleteKeyDown = useCallback((event: KeyboardEvent) => {
     if (!autocompleteItems || autocompleteItems.length === 0 || loadingAutocomplete) return;
 
@@ -133,14 +145,22 @@ const AutocompleteInput: FC<AutocompleteInputProps> = ({
       case 'Enter':
         event.preventDefault();
         event.stopPropagation();
-        if (scrollingIndex >= 0 && scrollingIndex < autocompleteItems.length) {
-          setSelectedIndex(scrollingIndex);
-          onItemSelect(autocompleteItems[scrollingIndex]);
-          handleSelect({id: id});
-        }
+        if (scrollingIndex >= 0 && scrollingIndex < autocompleteItems.length) selectItemAt(scrollingIndex);
         break;
     }
-  }, [autocompleteItems, scrollingIndex, loadingAutocomplete, onItemSelect, handleAutocompleteScrolling, handleSelect, id, inputRef]);
+  }, [autocompleteItems, scrollingIndex, loadingAutocomplete, handleAutocompleteScrolling, selectItemAt, inputRef]);
+
+  // With no term selected yet, enter picks from the open list instead of submitting.
+  // A list that is loading or does not reflect the typed text yet is never picked from.
+  const selectFromListOnEnter = (): boolean => {
+    const canSelect = !selectedItem && autocompleteVisibility && !loadingAutocomplete && !isQueryPending
+      && !!autocompleteItems && autocompleteItems.length > 0;
+    if (!canSelect) return false;
+
+    // Prefer an item the user has highlighted, otherwise take the top one
+    selectItemAt(scrollingIndex >= 0 && scrollingIndex < autocompleteItems.length ? scrollingIndex : 0);
+    return true;
+  }
 
   const handleKeyDown = (event: KeyboardEvent) => {
     switch (event.key) {
@@ -154,9 +174,13 @@ const AutocompleteInput: FC<AutocompleteInputProps> = ({
         }
         break;
       case 'Enter':
+        // Enter on a nested button (clear, swap terms) activates that button
+        if ((event.target as HTMLElement).closest('button')) break;
         event.preventDefault();
         event.stopPropagation();
-        handleSubmit({id: id, event: event})
+        // A held key would otherwise select and then immediately submit
+        if (event.repeat) break;
+        if (!selectFromListOnEnter()) handleSubmit({id: id, event: event});
         break;
     }
   }

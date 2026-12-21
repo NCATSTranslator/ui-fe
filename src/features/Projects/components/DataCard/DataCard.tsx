@@ -9,11 +9,16 @@ import Button from "@/features/Core/components/Button/Button";
 import OptionsPane from "@/features/Sidebar/components/OptionsPane/OptionsPane";
 import { QueryTypeString } from "@/features/Projects/types/projects";
 import CardWrapper from "@/features/Projects/components/CardWrapper/CardWrapper";
+import { QueryTitleSegment } from "@/features/Projects/utils/queryTitleUtils";
 
 interface DataCardProps {
   icon: ReactNode;
   ignoreTitleMatch?: boolean;
   title: string;
+  /** Optional breakdown of the title; when provided, only the term segments are bolded */
+  titleSegments?: QueryTitleSegment[];
+  /** Optional secondary text rendered beneath the title (query result or path count) */
+  subtitle?: string;
   searchTerm?: string;
   linkTo?: string;
   linkTarget?: string;
@@ -29,10 +34,11 @@ interface DataCardProps {
   bookmarksCount?: number;
   notesCount?: number;
   objectCountLabel?: string;
-  relationshipCountLabel?: string;
   queryCount?: number;
   queryType?: QueryTypeString;
   queriesLoading?: boolean;
+  /** Optional extra text column rendered before the dates (canvas relationships) */
+  extraColumnLabel?: string;
   createdTime: string;
   lastSeenTime: string;
 }
@@ -41,6 +47,8 @@ const DataCard: FC<DataCardProps> = ({
   icon,
   ignoreTitleMatch = false,
   title,
+  titleSegments,
+  subtitle,
   searchTerm,
   linkTo,
   linkTarget,
@@ -56,10 +64,10 @@ const DataCard: FC<DataCardProps> = ({
   bookmarksCount,
   notesCount,
   objectCountLabel,
-  relationshipCountLabel,
   queryCount,
   queryType,
   queriesLoading,
+  extraColumnLabel,
   createdTime,
   lastSeenTime
 }) => {
@@ -99,6 +107,8 @@ const DataCard: FC<DataCardProps> = ({
         <CardName
           ignoreTitleMatch={ignoreTitleMatch}
           title={title}
+          titleSegments={titleSegments}
+          subtitle={subtitle}
           searchTerm={searchTerm}
           linkTo={linkTo}
           linkTarget={linkTarget}
@@ -122,15 +132,15 @@ const DataCard: FC<DataCardProps> = ({
             </>
           )
         }
-        <div className={styles.queriesColumn}>
+        <div className={styles.textColumn}>
           {type === 'project' && `${queriesLoading ? '-' : queryCount || '0'} Quer${queryCount === 1 ? 'y' : 'ies'}`}
           {type === 'query' && !!queryType && queryTypeLabel}
           {type === 'canvas' && objectCountLabel}
         </div>
         {
-          type === 'canvas' && (
-            <div className={styles.queriesColumn}>
-              {relationshipCountLabel}
+          extraColumnLabel !== undefined && (
+            <div className={styles.textColumn}>
+              {extraColumnLabel}
             </div>
           )
         }

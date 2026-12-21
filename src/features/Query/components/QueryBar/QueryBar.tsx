@@ -1,11 +1,9 @@
 import { FC, FormEvent, useRef } from 'react';
 import styles from './QueryBar.module.scss';
-import ArrowRight from "@/assets/icons/directional/Arrows/Arrow Right.svg?react";
-import loadingIcon from '@/assets/images/loading/loading-white.png';
-import Button from "@/features/Core/components/Button/Button";
 import cloneDeep from 'lodash/cloneDeep';
 import { AutocompleteItem, AutocompleteContext, QueryItem, QueryType } from '@/features/Query/types/querySubmission';
 import AutocompleteInput from '@/features/Query/components/AutocompleteInput/AutocompleteInput';
+import QuerySubmitButton, { QuerySubmitButtonHandle } from '@/features/Query/components/QuerySubmitButton/QuerySubmitButton';
 
 type QueryBarProps = {
   handleSubmission: (item: QueryItem | null) => void;
@@ -15,6 +13,7 @@ type QueryBarProps = {
   value?: string;
   autocompleteItems: AutocompleteItem[] | null;
   autocompleteLoading: boolean;
+  autocompleteQueryPending: boolean;
   handleItemClick: (item: AutocompleteItem) => void;
   autocompleteVisibility: boolean;
   setAutocompleteVisibility: (state: boolean) => void;
@@ -30,6 +29,7 @@ const QueryBar: FC<QueryBarProps> = ({
   value = '',
   autocompleteItems,
   autocompleteLoading,
+  autocompleteQueryPending,
   handleItemClick,
   isLoading = false,
   autocompleteVisibility,
@@ -38,7 +38,7 @@ const QueryBar: FC<QueryBarProps> = ({
 }) => {
   const autocompleteId = 'ac';
   const autocompleteInputRef = useRef<HTMLInputElement>(null);
-  const submitRef = useRef<HTMLButtonElement>(null);
+  const submitRef = useRef<QuerySubmitButtonHandle>(null);
 
   const handleSubmit = (e: FormEvent) => {
     e.preventDefault();
@@ -58,7 +58,10 @@ const QueryBar: FC<QueryBarProps> = ({
     }
   }
 
-  const handleAutocompleteSelect = () => submitRef?.current?.focus();
+  const handleAutocompleteSelect = (cxt: AutocompleteContext) => {
+    if (cxt.viaEnterKey) submitRef.current?.focusWithHint();
+    else submitRef.current?.focus();
+  };
   const handleInputSubmit = (cxt: AutocompleteContext) => {
     if (cxt.event === undefined || cxt.event === null) {
       throw Error(`Developer Error in QueryBar.tsx: \n  In handleInputSubmit cxt.event is required but is ${cxt.event}`);
@@ -86,6 +89,7 @@ const QueryBar: FC<QueryBarProps> = ({
           onItemSelect={handleItemClick}
           autocompleteItems={autocompleteItems}
           loadingAutocomplete={autocompleteLoading}
+          isQueryPending={autocompleteQueryPending}
           selectedItem={queryItem?.node || null}
           className={styles.autocompleteInput}
           autocompleteVisibility={autocompleteVisibility}
@@ -95,25 +99,12 @@ const QueryBar: FC<QueryBarProps> = ({
           handleSubmit={handleInputSubmit}
           inputRef={autocompleteInputRef}
         />
-        <Button
+        <QuerySubmitButton
           ref={submitRef}
-          type='submit'
           className={styles.submitButton}
-          iconOnly
+          isLoading={isLoading}
           disabled={isLoading}
-        >
-          {
-            isLoading
-            ?
-              <img
-                src={loadingIcon}
-                className={`loadingIcon`}
-                alt="loading icon"
-              />
-            :
-              <ArrowRight/>
-          }
-        </Button>
+        />
       </div>
     </form>
   );

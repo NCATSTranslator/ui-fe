@@ -25,6 +25,7 @@ export const makeTestEdge = (id: string, overrides: Partial<ResultEdge> = {}): R
   object: 'n2',
   predicate: 'biolink:related_to',
   predicate_url: '',
+  drug_labels: [],
   provenance: [],
   publications: {},
   signature: id,
@@ -49,6 +50,7 @@ export const makeTestResultSet = (
 ): ResultSet => ({
   status: 'success',
   data: {
+    drug_labels: {},
     edges,
     errors: {},
     meta: {},

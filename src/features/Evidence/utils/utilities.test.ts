@@ -1,8 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { makeTestEdge, makeTestPath, makeTestResult, makeTestResultSet } from '@/features/ResultList/utils/resultTestFixtures';
-import { isDrugLabelUrl, resolveEvidenceUrl } from '@/features/Evidence/types/checkers';
 import {
   buildEdgeEvidence,
+  flattenDrugLabels,
   getEvidenceCounts,
   getEvidenceCountsFromCanvasEdge,
   getTrialSources,
@@ -119,74 +119,74 @@ describe('getPublicationDisplaySnippet', () => {
   });
 });
 
-describe('isDrugLabelUrl', () => {
-  it('recognizes DailyMed links', () => {
-    expect(isDrugLabelUrl('https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=abc')).toBe(true);
-    expect(isDrugLabelUrl('https://DailyMed.NLM.NIH.gov/dailymed/lookup.cfm?setid=abc')).toBe(true);
-  });
-
-  it('rejects other links, including ones that only mention DailyMed', () => {
-    expect(isDrugLabelUrl('https://www.ebi.ac.uk/chembl/explore/document/CHEMBL1')).toBe(false);
-    expect(isDrugLabelUrl('https://example.org/?ref=dailymed.nlm.nih.gov')).toBe(false);
-    expect(isDrugLabelUrl('https://dailymed.nlm.nih.gov.example.org/label')).toBe(false);
-  });
-
-  it('rejects missing or malformed links', () => {
-    expect(isDrugLabelUrl('')).toBe(false);
-    expect(isDrugLabelUrl(undefined)).toBe(false);
-    expect(isDrugLabelUrl('not a url')).toBe(false);
-  });
-});
-
-describe('resolveEvidenceUrl', () => {
-  const SET_ID = 'e1ada3ec-c2c0-4f43-9b4b-1234567890ab';
-  const LABEL_URL = `https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=${SET_ID}`;
-  const BROKEN_URL = 'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=dailymed';
-
-  it('builds a drug label link from the set id in the evidence id', () => {
-    expect(resolveEvidenceUrl(`dailymed:${SET_ID}`, BROKEN_URL)).toBe(LABEL_URL);
-    expect(resolveEvidenceUrl(`DAILYMED:dailymed:${SET_ID.toUpperCase()}`, BROKEN_URL)).toBe(LABEL_URL);
-    // No result set to supply a link, so the link arrives as the id itself
-    expect(resolveEvidenceUrl(`dailymed:${SET_ID}`, `dailymed:${SET_ID}`)).toBe(LABEL_URL);
-  });
-
-  it('keeps the arriving link when the id has no set id', () => {
-    expect(resolveEvidenceUrl('dailymed:unknown', BROKEN_URL)).toBe(BROKEN_URL);
-    expect(resolveEvidenceUrl(undefined, LABEL_URL)).toBe(LABEL_URL);
-  });
-
-  it('leaves other evidence alone, even when its id holds a UUID', () => {
-    const url = 'https://example.org/article';
-    expect(resolveEvidenceUrl(`DOC:${SET_ID}`, url)).toBe(url);
-    expect(resolveEvidenceUrl('PMID:1', 'https://www.ncbi.nlm.nih.gov/pubmed/1')).toBe('https://www.ncbi.nlm.nih.gov/pubmed/1');
-  });
-});
-
 describe('getEvidenceCounts', () => {
-  it('counts DailyMed links as drug labels rather than miscellaneous evidence', () => {
+  it("counts drug labels from the edge's drug labels, not from DailyMed links among its publications", () => {
     const edge = makeTestEdge('e1', {
       publications: {
         trusted: [
           { id: 'PMID:1', infores: 'infores:a', support: null },
-          { id: 'label1', infores: 'infores:a', support: null },
-          { id: 'label2', infores: 'infores:a', support: null },
+          { id: 'link1', infores: 'infores:a', support: null },
           { id: 'misc1', infores: 'infores:a', support: null },
         ],
       },
+      drug_labels: [
+        { id: 'dailymed:1', infores: 'infores:a' },
+        { id: 'dailymed:2', infores: 'infores:a' },
+        { id: 'dailymed:2', infores: 'infores:b' },
+      ],
     });
     const resultSet = makeTestResultSet({ e1: edge });
     resultSet.data.paths = { p1: makeTestPath() };
+    resultSet.data.drug_labels = {
+      'dailymed:1': { infores: ['infores:a'], url: 'https://labels.example/1' },
+      'dailymed:2': { infores: ['infores:a', 'infores:b'], url: 'https://labels.example/2' },
+    };
     resultSet.data.publications = {
       'PMID:1': { support: null, type: 'PMID', url: 'https://pubmed.example/1', infores: ['infores:a'] },
-      label1: { support: null, type: 'other', url: 'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=1' },
-      label2: { support: null, type: 'other', url: 'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=2' },
+      link1: { support: null, type: 'other', url: 'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=3' },
       misc1: { support: null, type: 'other', url: 'https://misc.example/1' },
     };
 
     const counts = getEvidenceCounts(resultSet, makeTestResult('r1', { paths: ['p1'] }));
     expect(counts.publicationCount).toBe(1);
     expect(counts.drugLabelCount).toBe(2);
-    expect(counts.miscCount).toBe(1);
+    expect(counts.miscCount).toBe(2);
+  });
+});
+
+describe('flattenDrugLabels', () => {
+  const FIRST = 'dailymed:0a1b2c3d-0000-4000-8000-000000000001';
+  const SECOND = 'dailymed:0a1b2c3d-0000-4000-8000-000000000002';
+  const label = (id: string, infores = 'infores:a') => ({ id, infores });
+
+  it("takes each label's link from the result set, building it from the ID when there is no entry", () => {
+    const resultSet = makeTestResultSet({});
+    resultSet.data.drug_labels = { [FIRST]: { infores: ['infores:a', 'infores:b'], url: 'https://labels.example/first' } };
+
+    expect(flattenDrugLabels(resultSet, [label(FIRST), label(SECOND), label(FIRST, 'infores:b')])).toEqual([
+      { id: FIRST, support: null, type: 'dailymed', url: 'https://labels.example/first' },
+      {
+        id: SECOND,
+        support: null,
+        type: 'dailymed',
+        url: 'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=0a1b2c3d-0000-4000-8000-000000000002',
+      },
+    ]);
+  });
+
+  it('lists a label once when several IDs lead to the same link, and leaves out an ID with no set id to link to', () => {
+    const items = flattenDrugLabels(null, [label(FIRST), label(`dailymed:${FIRST}`), label('dailymed'), label('dailymed:')]);
+
+    expect(items.map(item => item.id)).toEqual([FIRST]);
+  });
+
+  it('builds every link from the set id in its ID when there is no result set', () => {
+    const doubledPrefix = 'dailymed:dailymed:0a1b2c3d-0000-4000-8000-000000000003';
+
+    expect(flattenDrugLabels(null, [label(FIRST), label(doubledPrefix)]).map(item => item.url)).toEqual([
+      'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=0a1b2c3d-0000-4000-8000-000000000001',
+      'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=0a1b2c3d-0000-4000-8000-000000000003',
+    ]);
   });
 });
 
@@ -232,17 +232,23 @@ describe('getTrialSources', () => {
 
 describe('getEvidenceCountsFromCanvasEdge', () => {
   const ref = (id: string) => ({ id, support: null, infores: 'infores:test' });
-  const setId = '0a1b2c3d-0000-4000-8000-000000000001';
 
   it('counts publications, drug labels, and trials apart, leaving other links out', () => {
     const counts = getEvidenceCountsFromCanvasEdge({
       publications: {
-        a: [ref('PMID:1'), ref('PMC:2'), ref(`dailymed:${setId}`), ref('https://example.com/other')],
-        b: [ref('PMID:1'), ref(`DailyMed:${setId.toUpperCase()}`)],
-        c: [ref(`https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=${setId}`)],
-        d: [ref('https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=0a1b2c3d-0000-4000-8000-000000000002')],
+        a: [ref('PMID:1'), ref('PMC:2'), ref('dailymed:0a1b2c3d-0000-4000-8000-000000000003'), ref('https://example.com/other')],
+        b: [ref('PMID:1')],
       },
       trials: ['NCT1', 'NCT1', 'NCT2'],
+      drug_labels: [
+        { id: 'dailymed:0a1b2c3d-0000-4000-8000-000000000001', infores: 'infores:a' },
+        { id: 'dailymed:0a1b2c3d-0000-4000-8000-000000000001', infores: 'infores:b' },
+        { id: 'dailymed:0a1b2c3d-0000-4000-8000-000000000002', infores: 'infores:a' },
+        // Leads to the same link as the label above, so the evidence view lists it once
+        { id: 'dailymed:dailymed:0a1b2c3d-0000-4000-8000-000000000002', infores: 'infores:a' },
+        // No set id to link to, so the evidence view leaves it out
+        { id: 'dailymed:', infores: 'infores:a' },
+      ],
     });
     expect(counts).toEqual({ pubCount: 2, ctCount: 2, drugLabelCount: 2 });
   });

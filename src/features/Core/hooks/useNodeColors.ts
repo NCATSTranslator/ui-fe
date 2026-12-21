@@ -1,8 +1,8 @@
-import { useCallback } from 'react';
+import { useCallback, type CSSProperties } from 'react';
 import { useSelector } from 'react-redux';
 import type { GraphNodeColorRenderer } from 'translator-graph-view';
 import { currentColorModeEnabled } from '@/features/Core/slices/colorModeSlice';
-import { getNodeColors, type NodeColors } from '@/features/Core/utils/nodeColors';
+import { getNodeColors, getNodeColorStyle } from '@/features/Core/utils/nodeColors';
 
 /** True when nodes should be colored by their biolink type. */
 export const useColorModeEnabled = (): boolean => useSelector(currentColorModeEnabled);
@@ -18,10 +18,12 @@ export const useGraphNodeColor = (): GraphNodeColorRenderer | undefined => {
 };
 
 /**
- * Colors for a node rendered by this app rather than the graph library, or
- * null while color mode is off so the stylesheet default applies.
+ * Inline style for a node rendered by this app rather than the graph library.
+ * It sets the `--node-bg`, `--node-bg-hover`, `--node-bg-seen`, and
+ * `--node-bg-seen-hover` CSS variables; the stylesheet decides which one shows.
+ * Undefined while color mode is off, so the stylesheet defaults apply.
  */
-export const useNodeColors = (type: string | undefined | null): NodeColors | null => {
+export const useNodeColorStyle = (type: string | undefined | null): CSSProperties | undefined => {
   const enabled = useColorModeEnabled();
-  return enabled ? getNodeColors(type) : null;
+  return enabled ? getNodeColorStyle(type) : undefined;
 };

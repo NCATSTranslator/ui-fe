@@ -1,14 +1,12 @@
 import { useState, useCallback, useRef, FC } from 'react';
 import styles from './QueryLookup.module.scss';
-import Button from '@/features/Core/components/Button/Button';
 import { AutocompleteItem, AutocompleteContext } from '@/features/Query/types/querySubmission';
-import ArrowRight from "@/assets/icons/directional/Arrows/Arrow Right.svg?react";
-import loadingIcon from '@/assets/images/loading/loading-white.png';
 import Select from '@/features/Core/components/Select/Select';
 import { useAutocomplete, useQuerySubmission, useNameResolverEndpoint, useSyncedAutocompleteFromNodeParams, useStateSyncedTo, HOME_QUERY_AUTOCOMPLETE_CONFIG } from '@/features/Query/hooks/customQueryHooks';
 import { noop } from '@/features/Core/utils/constants';
 import { withGeneMatchLabel } from '@/features/Query/utils/autocompleteFunctions';
 import AutocompleteInput from '@/features/Query/components/AutocompleteInput/AutocompleteInput';
+import QuerySubmitButton, { QuerySubmitButtonHandle } from '@/features/Query/components/QuerySubmitButton/QuerySubmitButton';
 import { ProjectRaw } from '@/features/Projects/types/projects';
 import { BIOLINK_CATEGORIES, getDefaultLookupObjectCategory } from '@/features/Query/utils/biolinkCategories';
 import { getNodeIcon } from '@/features/Core/utils/entityLinks';
@@ -37,7 +35,7 @@ const QueryLookup: FC<QueryLookupProps> = ({
   initNodeCategoryParam = null,
 }) => {
   const nameResolverEndpoint = useNameResolverEndpoint();
-  const submitRef = useRef<HTMLButtonElement>(null);
+  const submitRef = useRef<QuerySubmitButtonHandle>(null);
   const autocompleteInputRef = useRef<HTMLInputElement>(null);
   const [isError, setIsError] = useState(false);
   const [errorText, setErrorText] = useState("");
@@ -61,6 +59,7 @@ const QueryLookup: FC<QueryLookupProps> = ({
   const {
     autocompleteItems,
     loadingAutocomplete,
+    isQueryPending,
     delayedQuery,
     autocompleteVisibility,
     setAutocompleteVisibility,
@@ -91,8 +90,9 @@ const QueryLookup: FC<QueryLookupProps> = ({
     submitLookupQuery?.(queryItem, objectCategory, selectedProject?.id?.toString() || undefined);
   }, [queryItem, objectCategory, selectedProject, submitLookupQuery]);
 
-  const handleAutocompleteSelect = useCallback((_cxt: AutocompleteContext) => {
-    submitRef.current?.focus();
+  const handleAutocompleteSelect = useCallback((cxt: AutocompleteContext) => {
+    if (cxt.viaEnterKey) submitRef.current?.focusWithHint();
+    else submitRef.current?.focus();
   }, []);
 
   const handleInputSubmit = useCallback((cxt: AutocompleteContext) => {
@@ -129,6 +129,7 @@ const QueryLookup: FC<QueryLookupProps> = ({
                 onItemSelect={handleItemSelection}
                 autocompleteItems={autocompleteItems}
                 loadingAutocomplete={loadingAutocomplete}
+                isQueryPending={isQueryPending}
                 selectedItem={queryItem}
                 onClear={clearSyncedItem}
                 className={styles.inputContainer}
@@ -154,24 +155,11 @@ const QueryLookup: FC<QueryLookupProps> = ({
                   <option key={cat.value} value={cat.value}>{cat.pluralLabel}</option>
                 ))}
               </Select>
-              <Button
+              <QuerySubmitButton
                 ref={submitRef}
-                type='submit'
                 className={styles.submitButton}
-                iconOnly
-              >
-                {
-                  isLoading
-                  ?
-                    <img
-                      src={loadingIcon}
-                      className="loadingIcon"
-                      alt="loading icon"
-                    />
-                  :
-                    <ArrowRight/>
-                }
-              </Button>
+                isLoading={isLoading}
+              />
             </form>
           </>
       }
