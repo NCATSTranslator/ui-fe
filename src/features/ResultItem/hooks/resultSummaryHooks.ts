@@ -1,14 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSelector } from "react-redux";
-import { Result, ResultSet } from "@/features/ResultList/types/results";
+import { Result, ResultNode, ResultSet } from "@/features/ResultList/types/results";
 import { formatSummaryText, isResultSummaryEnabled, resultToSummarySpec } from "@/features/ResultItem/utils/resultSummaryFunctions";
 import { currentConfig } from "@/features/UserAuth/slices/userSlice";
 import { useResultListContext } from "@/features/ResultList/context/ResultListContext";
 import { readStoredSummary, StoredSummary, subscribeToStoredSummary, writeStoredSummary } from "@/features/ResultItem/utils/resultSummaryStorage";
 import { getNodeById } from "@/features/ResultList/slices/resultsSlice";
 import { createStreamingRequest, logHTTPError } from "@/features/Core/utils/httpUtils";
-
-const SUMMARY_ENDPOINT = 'https://transltr-bma-ui-dev.ncats.io/summarizer/summary-streaming';
 
 /** The distinct pieces the summarizer streams back, kept apart so a late chunk of one cannot clobber another. */
 interface StreamParts {
@@ -98,23 +96,43 @@ const readSummaryStream = async (
 
 /**
  * Opens the summary stream and hands back a reader over its body.
+ * @param {string} endpoint URL of the summary route
  * @param {string} body Serialized summary payload
  * @param {AbortSignal} signal Signal used to cancel the request
  * @returns {Promise<ReadableStreamDefaultReader<Uint8Array>>} Reader over the SSE body
  */
 const openSummaryStream = async (
+  endpoint: string,
   body: string,
   signal: AbortSignal,
 ): Promise<ReadableStreamDefaultReader<Uint8Array>> => {
-  const response = await createStreamingRequest(SUMMARY_ENDPOINT, body, signal);
+  const response = await createStreamingRequest(endpoint, body, signal);
   if (!response.ok) throw new Error(`HTTP error! status: ${response.status}`);
   if (!response.body) throw new Error('No response body received');
   return response.body.getReader();
 };
 
+/**
+ * Serializes the summary request for one result.
+ * @param {ResultSet} resultSet The result set the result belongs to
+ * @param {Result} result The result to summarize
+ * @param {ResultNode | undefined} diseaseNode The disease the result is summarized against
+ * @returns {string} The request body
+ */
+const buildSummaryBody = (resultSet: ResultSet, result: Result, diseaseNode: ResultNode | undefined): string =>
+  JSON.stringify(resultToSummarySpec(
+    resultSet,
+    result,
+    diseaseNode?.id ?? '',
+    diseaseNode?.names[0] ?? '',
+    diseaseNode?.descriptions[0] ?? '',
+  ));
+
 interface StreamingSummaryOptions {
   resultSet: ResultSet | null | undefined;
   result: Result;
+  /** URL of the summary route; null when the backend advertises none. */
+  endpoint: string | null;
 }
 
 export interface StreamingSummary {
@@ -178,17 +196,19 @@ const getSummaryOnShow = (session: SummarySession): Pick<StreamingSummary, 'html
 
 /**
  * Runs one summary request to its end.
+ * @param {string} endpoint URL of the summary route
  * @param {string} body Serialized summary payload
  * @param {AbortController} controller Cancels the request; an aborted run reports and returns nothing
  * @param {(parts: StreamParts, failed: boolean) => void} onUpdate Called with the pieces after each event
  * @returns {Promise<StreamParts | null>} The finished pieces, or null when the run was cancelled
  */
 const runSummaryStream = async (
+  endpoint: string,
   body: string,
   controller: AbortController,
   onUpdate: (parts: StreamParts, failed: boolean) => void,
 ): Promise<StreamParts | null> => {
-  const reader = await openSummaryStream(body, controller.signal);
+  const reader = await openSummaryStream(endpoint, body, controller.signal);
   const cancelReader = () => {
     reader.cancel().catch(() => { /* already closed */ });
   };
@@ -212,10 +232,10 @@ const runSummaryStream = async (
 /**
  * Streams an LLM summary for a single result, caching the finished summary in
  * localStorage so reopening it does not pay for the same answer twice.
- * @param {StreamingSummaryOptions} options The result to summarize and the result set it belongs to
+ * @param {StreamingSummaryOptions} options The result to summarize, the result set it belongs to, and the summary route
  * @returns {StreamingSummary} The summary on show plus the controls for it
  */
-export const useStreamingSummaryState = ({ resultSet, result }: StreamingSummaryOptions): StreamingSummary => {
+export const useStreamingSummaryState = ({ resultSet, result, endpoint }: StreamingSummaryOptions): StreamingSummary => {
   const resultId = result.id;
   const [session, setSession] = useState<SummarySession>(() => createSession(resultId));
   const abortControllerRef = useRef<AbortController | null>(null);
@@ -247,8 +267,8 @@ export const useStreamingSummaryState = ({ resultSet, result }: StreamingSummary
   const diseaseNode = useMemo(() => getNodeById(resultSet ?? null, result.object), [resultSet, result.object]);
 
   const startStream = useCallback(async () => {
-    if (!resultSet) {
-      // Nothing to summarize from; say so rather than leave an empty summary on show.
+    if (!resultSet || !endpoint) {
+      // Nothing to summarize from, or nowhere to send it; say so rather than leave an empty summary on show.
       setSession(prev => (prev.resultId === resultId ? { ...prev, isError: true } : prev));
       return;
     }
@@ -264,16 +284,10 @@ export const useStreamingSummaryState = ({ resultSet, result }: StreamingSummary
     update({ parts: EMPTY_PARTS, isStreaming: true, isError: false });
 
     try {
-      const body = JSON.stringify(resultToSummarySpec(
-        resultSet,
-        result,
-        diseaseNode?.id ?? '',
-        diseaseNode?.names[0] ?? '',
-        diseaseNode?.descriptions[0] ?? '',
-      ));
+      const body = buildSummaryBody(resultSet, result, diseaseNode);
       // A stream that reports an error can still close normally, with only part of the answer.
       let hasFailed = false;
-      const finished = await runSummaryStream(body, controller, (parts, failed) => {
+      const finished = await runSummaryStream(endpoint, body, controller, (parts, failed) => {
         hasFailed ||= failed;
         update(failed ? { parts, isError: true } : { parts });
       });
@@ -293,7 +307,7 @@ export const useStreamingSummaryState = ({ resultSet, result }: StreamingSummary
       update({ isStreaming: false });
       if (abortControllerRef.current === controller) abortControllerRef.current = null;
     }
-  }, [resultSet, result, resultId, diseaseNode, abortStream]);
+  }, [resultSet, result, resultId, endpoint, diseaseNode, abortStream]);
 
   const generate = useCallback(() => {
     if (session.isStreaming) return;
@@ -328,4 +342,13 @@ export const useResultSummaryEnabled = (): boolean => {
   const { queryType } = useResultListContext();
   const config = useSelector(currentConfig);
   return isResultSummaryEnabled(queryType, config);
+};
+
+/**
+ * The summary route advertised by the backend config.
+ * @returns {string | null} URL of the summary route, or null when none is configured
+ */
+export const useSummaryEndpoint = (): string | null => {
+  const config = useSelector(currentConfig);
+  return config?.summarizer?.endpoint ?? null;
 };

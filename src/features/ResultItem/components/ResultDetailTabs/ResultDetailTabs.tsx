@@ -10,7 +10,7 @@ import { Filter } from '@/features/ResultFiltering/types/filters';
 import { PathFilterState, PathRankState, Result, ResultSet } from '@/features/ResultList/types/results';
 import SummaryButton from '@/features/ResultItem/components/ResultItemInteractables/SummaryButton';
 import ResultSummary from '@/features/ResultItem/components/ResultSummary/ResultSummary';
-import { useStreamingSummaryState } from '@/features/ResultItem/hooks/resultSummaryHooks';
+import { useStreamingSummaryState, useSummaryEndpoint } from '@/features/ResultItem/hooks/resultSummaryHooks';
 import styles from './ResultDetailTabs.module.scss';
 
 const GraphView = lazy(() => import('@/features/ResultGraphView/components/GraphView/GraphView'));
@@ -64,7 +64,8 @@ const ResultDetailTabs: FC<ResultDetailTabsProps> = ({
   showHiddenPaths,
 }) => {
   const [activeTab, setActiveTab] = useState(PATHS_TAB);
-  const summary = useStreamingSummaryState({ resultSet, result });
+  const endpoint = useSummaryEndpoint();
+  const summary = useStreamingSummaryState({ resultSet, result, endpoint });
   const { generate } = summary;
   // The tab exists once there is something to put in it: a summary, one on its way, or a failed attempt.
   const showSummaryTab = hasSummary && (summary.hasCached || summary.isStreaming || summary.isError || !!summary.html);

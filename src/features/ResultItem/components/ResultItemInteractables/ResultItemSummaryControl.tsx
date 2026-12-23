@@ -2,7 +2,7 @@ import { FC, SyntheticEvent, useCallback, useState } from "react";
 import { createPortal } from "react-dom";
 import SummaryButton from "@/features/ResultItem/components/ResultItemInteractables/SummaryButton";
 import ResultItemSummaryModal from "@/features/ResultItem/components/ResultItemSummaryModal/ResultItemSummaryModal";
-import { useStreamingSummaryState } from "@/features/ResultItem/hooks/resultSummaryHooks";
+import { useStreamingSummaryState, useSummaryEndpoint } from "@/features/ResultItem/hooks/resultSummaryHooks";
 import { Result, ResultSet } from "@/features/ResultList/types/results";
 
 interface ResultItemSummaryControlProps {
@@ -20,7 +20,8 @@ const stopPropagation = (e: SyntheticEvent) => e.stopPropagation();
 /** The summary button of a result row, with the modal it opens. */
 const ResultItemSummaryControl: FC<ResultItemSummaryControlProps> = ({ hasUser, nameString, result, resultSet }) => {
   const [isModalOpen, setIsModalOpen] = useState(false);
-  const summary = useStreamingSummaryState({ resultSet, result });
+  const endpoint = useSummaryEndpoint();
+  const summary = useStreamingSummaryState({ resultSet, result, endpoint });
   const { generate, cancelStream } = summary;
 
   const handleOpen = useCallback(() => {

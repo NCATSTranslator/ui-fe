@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { formatSummaryText, summaryHtmlToText } from '@/features/ResultItem/utils/resultSummaryFunctions';
+import { formatSummaryText, isResultSummaryEnabled, summaryHtmlToText } from '@/features/ResultItem/utils/resultSummaryFunctions';
+import type { QueryType } from '@/features/Query/types/querySubmission';
+import type { Config } from '@/features/UserAuth/types/user';
 
 const pmid = (id: string) => `<a href="https://pubmed.ncbi.nlm.nih.gov/${id}/" target="_blank" rel="noopener noreferrer">PMID:${id}</a>`;
 
@@ -55,5 +57,40 @@ describe('summaryHtmlToText', () => {
   it('turns summary HTML into plain text, keeping line breaks and dropping tags', () => {
     const html = '<strong>Overview.</strong><br />Treats it (<a href="https://pubmed.ncbi.nlm.nih.gov/1/">PMID:1</a>).<br /><strong>Mechanism.</strong>';
     expect(summaryHtmlToText(html)).toBe('Overview.\nTreats it (PMID:1).\nMechanism.');
+  });
+});
+
+const makeConfig = (overrides: Partial<Config> = {}): Config => ({
+  cached_queries: [],
+  gaID: '',
+  include_hashed_parameters: false,
+  include_lookup: false,
+  include_pathfinder: false,
+  include_projects: false,
+  include_query_status_polling: false,
+  include_summarization: true,
+  name_resolver: { endpoint: '' },
+  social_providers: {},
+  show_novelty_boost: false,
+  summarizer: { endpoint: '/api/v1/summarizer/result' },
+  ...overrides,
+});
+
+const queryType = (id: number) => ({ id }) as QueryType;
+
+describe('isResultSummaryEnabled', () => {
+  it('offers summaries for a drug-for-disease query with the flag on and an endpoint', () => {
+    expect(isResultSummaryEnabled(queryType(0), makeConfig())).toBe(true);
+  });
+
+  it.each([
+    ['the config has not loaded', queryType(0), null],
+    ['the flag is off', queryType(0), makeConfig({ include_summarization: false })],
+    ['the config has no summarizer entry', queryType(0), makeConfig({ summarizer: undefined })],
+    ['the endpoint is empty', queryType(0), makeConfig({ summarizer: { endpoint: '' } })],
+    ['the query is another type', queryType(1), makeConfig()],
+    ['there is no query type', null, makeConfig()],
+  ])('withholds summaries when %s', (_label, type, config) => {
+    expect(isResultSummaryEnabled(type, config)).toBe(false);
   });
 });

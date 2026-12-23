@@ -12,12 +12,14 @@ const SUMMARIZABLE_QUERY_TYPE_ID = 0;
  * Whether the per-result summary button should be offered for a query.
  * @param {QueryType | null} queryType The query template the results came from
  * @param {Config | null} config The backend config
- * @returns {boolean} True when summarization is enabled and supported
+ * @returns {boolean} True when summarization is enabled, supported, and has an endpoint
  */
 export const isResultSummaryEnabled = (
   queryType: QueryType | null,
   config: Config | null,
-): boolean => queryType?.id === SUMMARIZABLE_QUERY_TYPE_ID && !!config?.include_summarization;
+): boolean => queryType?.id === SUMMARIZABLE_QUERY_TYPE_ID
+  && !!config?.include_summarization
+  && !!config.summarizer?.endpoint;
 
 const citationLink = (href: string, label: string): string =>
   `<a href="${href}" target="_blank" rel="noopener noreferrer">${label}</a>`;
