@@ -6,9 +6,11 @@ import ViewTopBar from '@/features/Navigation/components/ViewTopBar/ViewTopBar';
 interface ResultDetailViewSkeletonProps {
   /** Reserves room for the bookmark and notes buttons shown to the left of the tabs. */
   showInteractables?: boolean;
+  /** Reserves room for the summary button, which is shown with or without a signed-in user. */
+  showSummary?: boolean;
 }
 
-const ResultDetailViewSkeleton: FC<ResultDetailViewSkeletonProps> = ({ showInteractables = false }) => {
+const ResultDetailViewSkeleton: FC<ResultDetailViewSkeletonProps> = ({ showInteractables = false, showSummary = false }) => {
   return (
     <div className={styles.container}>
       <ViewTopBar/>
@@ -32,10 +34,11 @@ const ResultDetailViewSkeleton: FC<ResultDetailViewSkeletonProps> = ({ showInter
       </div>
       <div className={styles.tabBar}>
         {
-          showInteractables &&
+          (showInteractables || showSummary) &&
           <div className={styles.interactables}>
-            <SkeletonBar width="24px" height="24px" />
-            <SkeletonBar width="24px" height="24px" />
+            {showSummary && <SkeletonBar width="24px" height="24px" />}
+            {showInteractables && <SkeletonBar width="24px" height="24px" />}
+            {showInteractables && <SkeletonBar width="24px" height="24px" />}
           </div>
         }
         <div className={styles.tabList}>
