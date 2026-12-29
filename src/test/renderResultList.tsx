@@ -159,6 +159,6 @@ export const renderResultList = ({
   return { ...render(ui), router, store, queryClient, fetchMock, countCalls };
 };
 
-/** Result row names in display order. */
+/** Result row names in display order. Scoped to rows: the bookmark and notes icons inside each row carry the name too. */
 export const getRowNames = (container: HTMLElement): string[] =>
-  Array.from(container.querySelectorAll('[data-result-name]')).map(el => el.getAttribute('data-result-name') ?? '');
+  Array.from(container.querySelectorAll('.result[data-result-name]')).map(el => el.getAttribute('data-result-name') ?? '');

@@ -94,6 +94,10 @@ export type Config = {
   };
   social_providers: Record<string, SocialProvider>;
   show_novelty_boost: boolean;
+  // Absent when the backend has no summarizer configured.
+  summarizer?: {
+    endpoint: string;
+  };
 }
 
 export type SocialProvider = {
