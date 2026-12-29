@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSelector } from "react-redux";
 import { Result, ResultNode, ResultSet } from "@/features/ResultList/types/results";
-import { formatSummaryText, isResultSummaryEnabled, resultToSummarySpec } from "@/features/ResultItem/utils/resultSummaryFunctions";
+import { formatSummaryText, isResultSummaryEnabled, isSummaryEndpointMissing, resultToSummarySpec } from "@/features/ResultItem/utils/resultSummaryFunctions";
 import { currentConfig } from "@/features/UserAuth/slices/userSlice";
 import { useResultListContext } from "@/features/ResultList/context/ResultListContext";
 import { readStoredSummary, StoredSummary, subscribeToStoredSummary, writeStoredSummary } from "@/features/ResultItem/utils/resultSummaryStorage";
@@ -333,6 +333,9 @@ export const useStreamingSummaryState = ({ resultSet, result, endpoint }: Stream
   };
 };
 
+/** Every result row runs the hook below, so the warning is limited to once per page load. */
+let hasWarnedEndpointMissing = false;
+
 /**
  * Whether the per-result summary button should be offered for the query
  * currently shown in the result list.
@@ -341,6 +344,17 @@ export const useStreamingSummaryState = ({ resultSet, result, endpoint }: Stream
 export const useResultSummaryEnabled = (): boolean => {
   const { queryType } = useResultListContext();
   const config = useSelector(currentConfig);
+  const isEndpointMissing = isSummaryEndpointMissing(config);
+
+  useEffect(() => {
+    if (!isEndpointMissing || hasWarnedEndpointMissing) return;
+    hasWarnedEndpointMissing = true;
+    console.warn(
+      'Result summaries are enabled (include_summarization) but the backend config has no '
+      + 'summarizer.endpoint, so the summary button is hidden.',
+    );
+  }, [isEndpointMissing]);
+
   return isResultSummaryEnabled(queryType, config);
 };
 

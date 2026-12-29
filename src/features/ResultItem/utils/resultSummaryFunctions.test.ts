@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatSummaryText, isResultSummaryEnabled, summaryHtmlToText } from '@/features/ResultItem/utils/resultSummaryFunctions';
+import { formatSummaryText, isResultSummaryEnabled, isSummaryEndpointMissing, summaryHtmlToText } from '@/features/ResultItem/utils/resultSummaryFunctions';
 import type { QueryType } from '@/features/Query/types/querySubmission';
 import type { Config } from '@/features/UserAuth/types/user';
 
@@ -92,5 +92,22 @@ describe('isResultSummaryEnabled', () => {
     ['there is no query type', null, makeConfig()],
   ])('withholds summaries when %s', (_label, type, config) => {
     expect(isResultSummaryEnabled(type, config)).toBe(false);
+  });
+});
+
+describe('isSummaryEndpointMissing', () => {
+  it.each([
+    ['the config has no summarizer entry', makeConfig({ summarizer: undefined })],
+    ['the endpoint is empty', makeConfig({ summarizer: { endpoint: '' } })],
+  ])('flags a config with the flag on when %s', (_label, config) => {
+    expect(isSummaryEndpointMissing(config)).toBe(true);
+  });
+
+  it.each([
+    ['the config has not loaded', null],
+    ['the flag is off', makeConfig({ include_summarization: false, summarizer: undefined })],
+    ['the endpoint is present', makeConfig()],
+  ])('does not flag a config when %s', (_label, config) => {
+    expect(isSummaryEndpointMissing(config)).toBe(false);
   });
 });

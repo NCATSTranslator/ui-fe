@@ -21,6 +21,15 @@ export const isResultSummaryEnabled = (
   && !!config?.include_summarization
   && !!config.summarizer?.endpoint;
 
+/**
+ * Whether the config turns summarization on but supplies no endpoint to call, which
+ * hides the summary button. Seen when the backend predates the `summarizer` entry.
+ * @param {Config | null} config The backend config
+ * @returns {boolean} True when the flag is on and the endpoint is missing or empty
+ */
+export const isSummaryEndpointMissing = (config: Config | null): boolean =>
+  !!config?.include_summarization && !config.summarizer?.endpoint;
+
 const citationLink = (href: string, label: string): string =>
   `<a href="${href}" target="_blank" rel="noopener noreferrer">${label}</a>`;
 
