@@ -910,7 +910,7 @@ export const generateSafeResultSet = (resultSet: ResultSet, result: Result): Res
     data: {
       drug_labels: allDrugLabels,
       edges: allSubgraphItems.edges,
-      errors: resultSet.data.errors,
+      errors: [],
       meta: resultSet.data.meta,
       nodes: allSubgraphItems.nodes,
       paths: allPaths,
@@ -923,37 +923,6 @@ export const generateSafeResultSet = (resultSet: ResultSet, result: Result): Res
   }
 
   return newSave;
-}
-
-export const mergeResultSets = (resultSetOne: ResultSet, resultSetTwo: ResultSet) => {
-  return {
-    status: resultSetTwo.status,
-    data: {
-      drug_labels: { ...resultSetOne.data.drug_labels, ...resultSetTwo.data.drug_labels },
-      edges: { ...resultSetOne.data.edges, ...resultSetTwo.data.edges },
-      errors: {
-        "biothings-annotator": [
-          ...(resultSetOne.data.errors["biothings-annotator"] || []),
-          ...(resultSetTwo.data.errors["biothings-annotator"] || []),
-        ],
-        unknown: [
-          ...(resultSetOne.data.errors.unknown || []),
-          ...(resultSetTwo.data.errors.unknown || []),
-        ],
-      },
-      meta: {
-        aras: [...new Set([...(resultSetOne.data.meta.aras || []), ...(resultSetTwo.data.meta.aras || [])])],
-        qid: resultSetTwo.data.meta.qid || resultSetOne.data.meta.qid,
-        timestamp: resultSetTwo.data.meta.timestamp || resultSetOne.data.meta.timestamp,
-      },
-      nodes: { ...resultSetOne.data.nodes, ...resultSetTwo.data.nodes },
-      paths: { ...resultSetOne.data.paths, ...resultSetTwo.data.paths },
-      publications: { ...resultSetOne.data.publications, ...resultSetTwo.data.publications },
-      results: [...resultSetOne.data.results, ...resultSetTwo.data.results],
-      tags: { ...resultSetOne.data.tags, ...resultSetTwo.data.tags },
-      trials: { ...resultSetOne.data.trials, ...resultSetTwo.data.trials },
-    },
-  };
 }
 
 /**

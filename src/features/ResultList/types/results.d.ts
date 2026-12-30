@@ -7,7 +7,7 @@ export type ResultSet = {
   data: {
     drug_labels: {[key: string]: DrugLabelObject},
     edges: {[key: string]: ResultEdge},
-    errors: Errors,
+    errors: SummaryError[],
     meta: Meta,
     nodes: {[key: string]: ResultNode},
     paths: {[key: string]: Path},
@@ -265,9 +265,12 @@ export type Meta = {
   timestamp: string;
 }
 
-export type Errors = {
-  "biothings-annotator": string[];
-  unknown: string[];
+export type SummaryError = {
+  dropped: string;
+  reason: string;
+  agent: string;
+  count: number;
+  items: Record<string, unknown>[];
 }
 export type ARAStatusResponse = {
   status: string;

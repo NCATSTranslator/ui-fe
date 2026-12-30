@@ -66,7 +66,7 @@ const makeResultSet = (data: Partial<ResultSet['data']>): ResultSet => ({
   status: 'success',
   data: {
     edges: {},
-    errors: {},
+    errors: [],
     meta: {},
     nodes: {},
     paths: {},
