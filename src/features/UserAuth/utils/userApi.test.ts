@@ -29,4 +29,23 @@ describe('generateSafeResultSet', () => {
       'dailymed:used': { infores: ['infores:a', 'infores:b'], url: 'https://labels.example/used' },
     });
   });
+
+  it('does not save the summarization errors list', () => {
+    const resultSet = makeTestResultSet(
+      { e1: makeTestEdge('e1') },
+      { n1: makeTestNode('n1'), n2: makeTestNode('n2') },
+    );
+    resultSet.data.paths = { p1: makeTestPath() };
+    resultSet.data.errors = [{
+      dropped: 'edge',
+      reason: 'edge_not_in_knowledge_graph',
+      agent: 'infores:aragorn',
+      count: 1,
+      items: [{ edge: 'e9' }],
+    }];
+
+    const saved = generateSafeResultSet(resultSet, makeTestResult('r1', { paths: ['p1'] }));
+
+    expect(saved.data.errors).toEqual([]);
+  });
 });

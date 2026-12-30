@@ -52,7 +52,7 @@ export const makeTestResultSet = (
   data: {
     drug_labels: {},
     edges,
-    errors: {},
+    errors: [],
     meta: {},
     nodes,
     paths: {},

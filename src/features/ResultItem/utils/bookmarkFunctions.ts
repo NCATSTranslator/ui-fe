@@ -173,7 +173,7 @@ const createPlaceholderSave = (params: BookmarkFunctionParams, resultSet: Result
       resultSet: {
         status: resultSet.status,
         data: {
-          drug_labels: {}, edges: {}, errors: resultSet.data.errors, meta: resultSet.data.meta, nodes: {},
+          drug_labels: {}, edges: {}, errors: [], meta: resultSet.data.meta, nodes: {},
           paths: {}, provenance: {}, publications: {}, results: [], tags: {}, trials: {},
         },
       },
